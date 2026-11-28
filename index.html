@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabula Sapiens blood · Pcaso WebGL viewer</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff;
+  --surface-2: #f6f6f4;
+  --border: #dcdcd8;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --accent: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919; --surface-2: #222222; --border: #3a3a3a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1: #191919; --surface-2: #222222; --border: #3a3a3a;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body.viz-root { background: var(--surface-1); color: var(--text-primary);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  padding: 10px 16px; border-bottom: 1px solid var(--border); }
+header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
+header label { color: var(--text-secondary); display: inline-flex; gap: 6px; align-items: center; }
+select, input[type=text], button, input[type=file] { font: inherit; color: inherit; }
+select, input[type=text] { background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+button { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+#app { display: flex; gap: 16px; padding: 14px 16px; align-items: flex-start; flex-wrap: wrap; }
+#plot { position: relative; flex: none; }
+#plot canvas { position: absolute; left: 0; top: 0; }
+#panel { flex: 1 1 280px; min-width: 260px; max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.card { min-width: 0; }
+.colour-by a { display: inline-block; overflow-wrap: anywhere; }
+.legend-item span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-1); }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 0 0 6px; font-weight: 600; }
+#hover { min-height: 92px; font-variant-numeric: tabular-nums; }
+#hover .k { color: var(--text-secondary); }
+.legend-item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; cursor: pointer; user-select: none; }
+.legend-item:hover { background: var(--surface-2); }
+.legend-item.off { opacity: .4; }
+.legend-item .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.legend-item .n { margin-left: auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.colour-by a { color: var(--text-secondary); cursor: pointer; margin-right: 10px; text-decoration: none; }
+.colour-by a.on { color: var(--text-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+#ramp { height: 10px; border-radius: 5px; margin: 6px 0 2px; }
+.ramp-labels { display: flex; justify-content: space-between; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+#status { color: var(--text-secondary); }
+table.bench { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.bench td { padding: 2px 0; border-bottom: 1px solid var(--border); }
+table.bench td:last-child { text-align: right; }
+.hint { color: var(--text-secondary); font-size: 12px; }
+body:not(.devmode) .dev { display: none !important; }
+footer { padding: 4px 16px 18px; color: var(--text-secondary); font-size: 12px; }
+footer a { color: inherit; }
+#loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); font-size: 15px; }
+</style>
+</head>
+<body class="viz-root">
+<header>
+  <h1 id="sitetitle">Pcaso · WebGL painter prototype</h1>
+  <span class="dev" style="display:contents">
+  <label>Rows <select id="rows">
+    <option value="10000">10,000</option><option value="100000">100,000</option>
+    <option value="300000" selected>300,000</option><option value="1000000">1,000,000</option>
+  </select></label>
+  <label>Axes <select id="axes">
+    <option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option selected>8</option>
+  </select></label>
+  <button id="regen">Generate synthetic data</button>
+  </span>
+  <label>Load your own CSV <input type="file" id="csv" accept=".csv,.tsv,.txt,.gz"></label>
+  <button id="snapshot">Save snapshot</button>
+  <button id="bench" class="primary dev">Run benchmark</button>
+  <span id="status"></span>
+</header>
+<div id="app">
+  <div id="plot">
+    <canvas id="splom"></canvas>
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="loading">Painting data…</div>
+  </div>
+  <div id="panel">
+    <div class="card"><h2>Last hovered point</h2><div id="hover"><span class="hint">Hover over the large panel. Drag to brush-select, scroll to zoom, Shift-drag to pan, double-click to reset. Click a small panel to show it large.</span></div></div>
+    <div class="card"><h2>Search</h2>
+      <form id="searchform" style="display:flex;gap:6px;flex-wrap:wrap">
+        <input type="text" id="search_input" placeholder="ID or metadata value" style="flex:1 1 140px">
+        <button type="submit">Search</button>
+        <label class="hint" style="width:100%"><input type="checkbox" id="search_exact" checked> exact match only</label>
+      </form>
+      <div id="search_results" class="hint"></div>
+    </div>
+    <div class="card"><h2>Colour by</h2><div class="colour-by" id="colourby"></div>
+      <div id="legend" style="margin-top:8px"></div></div>
+    <div class="card dev"><h2>Benchmark</h2><table class="bench" id="benchtable"><tr><td class="hint" colspan="2">Click “Run benchmark”.</td></tr></table></div>
+  </div>
+</div>
+<footer id="credit"></footer>
+
+<dialog id="snapdlg" style="max-width:92vw;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);color:var(--text-primary)">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><strong>Snapshot</strong><a id="snapdl" download="datascape.png" style="color:var(--accent)">Download PNG</a><span class="hint">or right-click the image to save it</span><button id="snapclose" style="margin-left:auto">Close</button></div>
+  <img id="snapimg" alt="Snapshot of the datascape" style="max-width:88vw;max-height:78vh;display:block">
+</dialog>
+<script>
+'use strict';
+// =============================================================================
+// Site settings: edit these to point the page at a different dataset.
+// =============================================================================
+const SITE = {
+  dataUrl: 'data/ts_blood.csv',                 // path in this repository; a .csv.gz also works
+  title: 'Tabula Sapiens · blood · first 8 PCs',
+  unit: 'cells',
+  categorical: /leiden|louvain|cluster/i,      // numeric columns to treat as categories
+  credit: 'Data: <a href="https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5">Tabula Sapiens</a> '
+        + '(The Tabula Sapiens Consortium, <i>Science</i> 376, eabl4896, 2022), distributed by CZ CELLxGENE Discover under '
+        + '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; PCs and annotations as published, rows reduced to selected columns. '
+        + 'Viewer: prototype WebGL painter for <a href="https://github.com/ClaytonSmith/Pcaso">Pcaso</a>. Add <code>#dev</code> to the address for synthetic data and benchmarks.'
+};
+// =============================================================================
+// PcasoPainter — drop-in replacement for public/js/legacy/pcaso-painting-service.js
+//   * columnar typed arrays instead of one object per row
+//   * large panel: WebGL points (two draw calls), transitions done in the shader
+//   * small panels: per-cell density images, rebuilt from bin-index arrays
+//   * selection is a Uint8Array mask; hover uses a uniform-grid spatial index
+// =============================================================================
+
+// ---------- palette (validated reference palette, fixed slot order) ----------
+const PALETTE = {
+  light: { cat: ['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'],
+           other: '#8a8a8a', off: '#cfcfcf', ink: '#191919', ink2: '#666666', grid: '#e6e6e3', surface: '#ffffff',
+           seq: ['#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be','#1757ac','#0f4a96','#0e3d7e'] },
+  dark:  { cat: ['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'],
+           other: '#8a8a8a', off: '#4a4a4a', ink: '#efefef', ink2: '#9c9c9c', grid: '#2e2e2e', surface: '#191919',
+           seq: ['#cce3fd','#b6d5f8','#9dc8f7','#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be'] }
+};
+const MAX_CAT = 8;          // beyond 8 categories, the tail folds into "Other"
+let theme = PALETTE.light;
+function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function detectTheme() {
+  const t = document.documentElement.getAttribute('data-theme');
+  const dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  theme = dark ? PALETTE.dark : PALETTE.light;
+}
+
+// ---------- seeded synthetic dataset ----------
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function generateDataset(n, k, seed = 42) {
+  const rnd = mulberry32(seed);
+  let spare = null;
+  const gauss = () => { if (spare !== null) { const s = spare; spare = null; return s; }
+    let u = 0, v = 0; while (u === 0) u = rnd(); v = rnd();
+    const r = Math.sqrt(-2 * Math.log(u)); spare = r * Math.sin(2 * Math.PI * v); return r * Math.cos(2 * Math.PI * v); };
+  const nPop = 8, popNames = ['Cluster A','Cluster B','Cluster C','Cluster D','Cluster E','Cluster F','Cluster G','Cluster H'];
+  const weights = [0.24, 0.18, 0.14, 0.12, 0.10, 0.09, 0.07, 0.06];
+  const means = [], sds = [];
+  for (let p = 0; p < nPop; p++) {
+    means.push(Array.from({ length: k }, (_, d) => gauss() * 6 / (1 + d * 0.45)));
+    sds.push(Array.from({ length: k }, (_, d) => (0.5 + rnd() * 0.8) / (1 + d * 0.25)));
+  }
+  const cum = []; weights.reduce((a, w, i) => (cum[i] = a + w), 0);
+  const axes = Array.from({ length: k }, (_, d) => ({ name: 'PC' + (d + 1), values: new Float32Array(n) }));
+  const pop = new Uint16Array(n), batch = new Uint16Array(n), sex = new Uint16Array(n), age = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const u = rnd(); let p = 0; while (p < nPop - 1 && u > cum[p]) p++;
+    pop[i] = p;
+    // Cluster H is an admixed cline between A and B
+    const t = p === 7 ? rnd() : -1;
+    for (let d = 0; d < k; d++) {
+      const m = t >= 0 ? means[0][d] * t + means[1][d] * (1 - t) : means[p][d];
+      axes[d].values[i] = m + gauss() * sds[p][d];
+    }
+    batch[i] = Math.floor(rnd() * 4);
+    sex[i] = rnd() < 0.02 ? 2 : (rnd() < 0.5 ? 0 : 1);
+    age[i] = Math.round(20 + rnd() * 50 + (p % 3) * 7);
+  }
+  const meta = [
+    catColumn('Population', pop, popNames),
+    catColumn('Batch', batch, ['Batch 1','Batch 2','Batch 3','Batch 4']),
+    catColumn('Sex', sex, ['Female','Male','Unknown']),
+    numColumn('Age', age)
+  ];
+  const pad = String(n).length;
+  return finishDataset({ n, axes, meta, idName: 'Sample ID', id: i => 'S' + String(i + 1).padStart(pad, '0'), idPrefix: 'S', idPad: pad });
+}
+function catColumn(name, codes, labels) { return { name, type: 'cat', codes, labels }; }
+function numColumn(name, values) { return { name, type: 'num', values }; }
+
+function finishDataset(ds) {
+  for (const a of ds.axes) {
+    let lo = Infinity, hi = -Infinity; const v = a.values;
+    for (let i = 0; i < v.length; i++) { const x = v[i]; if (x < lo) lo = x; if (x > hi) hi = x; }
+    const p = (hi - lo || 1) * 0.10; a.min = lo - p; a.max = hi + p;
+  }
+  for (const m of ds.meta) {
+    if (m.type === 'cat') {
+      const counts = new Uint32Array(m.labels.length);
+      for (let i = 0; i < m.codes.length; i++) counts[m.codes[i]]++;
+      m.counts = counts;
+      // colour slots by frequency, fixed per entity; "Unknown"/empty never gets a hue
+      const order = [...counts.keys()].filter(c => !/^(unknown|na|n\/a|)$/i.test(m.labels[c])).sort((a, b) => counts[b] - counts[a]);
+      m.slot = new Int16Array(m.labels.length).fill(-1);
+      order.slice(0, MAX_CAT).forEach((c, s) => (m.slot[c] = s));
+      m.lower = m.labels.map(s => String(s).toLowerCase());
+    } else {
+      let lo = Infinity, hi = -Infinity; const v = m.values;
+      for (let i = 0; i < v.length; i++) { const x = v[i]; if (x === x) { if (x < lo) lo = x; if (x > hi) hi = x; } }
+      m.min = lo; m.max = hi;
+    }
+  }
+  return ds;
+}
+
+// ---------- CSV path: parse in a Web Worker straight into columns ----------
+const workerSrc = `
+self.onmessage = async (e) => {
+  const t0 = performance.now();
+  let text;
+  try {
+    if (e.data.url) {
+      const res = await fetch(e.data.url);
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + e.data.url);
+      let stream = res.body;
+      if (/\.gz$/i.test(e.data.url)) stream = stream.pipeThrough(new DecompressionStream('gzip'));
+      text = await new Response(stream).text();
+    } else if (/\.gz$/i.test(e.data.file.name)) {
+      text = await new Response(e.data.file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    } else text = await e.data.file.text();
+  } catch (err) { self.postMessage({ error: String(err.message || err) }); return; }
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const t1 = performance.now();
+  const delim = (text.slice(0, 2000).split('\\t').length > text.slice(0, 2000).split(',').length) ? '\\t' : ',';
+  // fast line splitter with quote support
+  const rows = [];
+  let i = 0, field = '', row = [], q = false; const L = text.length;
+  for (; i < L; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i+1] === '"') { field += '"'; i++; } else q = false; } else field += c; continue; }
+    if (c === '"') { q = true; continue; }
+    if (c === delim) { row.push(field); field = ''; continue; }
+    if (c === '\\n' || c === '\\r') { if (c === '\\r' && text[i+1] === '\\n') i++; row.push(field); field = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = []; continue; }
+    field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const header = rows.shift(); const n = rows.length, m = header.length;
+  const cols = [];
+  for (let c = 0; c < m; c++) {
+    let numeric = true; const f = new Float32Array(n);
+    for (let r = 0; r < n; r++) { const s = rows[r][c]; const v = +s; if (s === '' || s === undefined || v !== v) { numeric = false; break; } f[r] = v; }
+    if (numeric) { cols.push({ name: header[c], type: 'num', values: f }); continue; }
+    const dict = new Map(), labels = [], codes = new Uint32Array(n);
+    for (let r = 0; r < n; r++) { const s = rows[r][c] ?? ''; let k = dict.get(s); if (k === undefined) { k = labels.length; dict.set(s, k); labels.push(s); } codes[r] = k; }
+    cols.push({ name: header[c], type: 'str', codes, labels });
+  }
+  const t2 = performance.now();
+  const transfer = cols.map(c => (c.values || c.codes).buffer);
+  self.postMessage({ cols, n, readMs: t1 - t0, parseMs: t2 - t1 }, transfer);
+};`;
+function parseCSVInWorker(src) { // a File, or a URL string
+  return new Promise((resolve, reject) => {
+    const w = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
+    w.onmessage = e => { w.terminate(); e.data.error ? reject(new Error(e.data.error)) : resolve(e.data); };
+    w.onerror = e => { w.terminate(); reject(new Error(e.message || 'parser failed')); };
+    w.postMessage(typeof src === 'string' ? { url: new URL(src, location.href).href } : { file: src });
+  });
+}
+function datasetFromColumns({ cols, n }) {
+  // Same rules as Pcaso's settings page: numeric columns are axes (2–8), a column
+  // with all-unique strings is the ID, low-cardinality columns are metadata.
+  const axes = [], meta = []; let id = null, idName = null;
+  for (const c of cols) {
+    if (c.type === 'num' && SITE.categorical.test(c.name)) {
+      const dict = new Map(), labels = [], codes = new Uint16Array(n);
+      for (let i = 0; i < n; i++) { const s = String(c.values[i]); let k = dict.get(s); if (k === undefined) { k = labels.length; dict.set(s, k); labels.push(s); } codes[i] = k; }
+      meta.push(catColumn(c.name, codes, labels));
+    } else if (c.type === 'num') {
+      if (axes.length < 8) axes.push({ name: c.name, values: c.values });
+      else meta.push(numColumn(c.name, c.values));
+    } else if (c.labels.length === n && !id) { id = i => c.labels[c.codes[i]]; idName = c.name; }
+    else if (c.labels.length <= 5000) meta.push(catColumn(c.name, c.codes.length && c.labels.length < 65536 ? Uint16Array.from(c.codes) : c.codes, c.labels));
+  }
+  if (axes.length < 2) throw new Error('Need at least two numeric columns');
+  return finishDataset({ n, axes, meta, idName: idName || 'Row', id: id || (i => String(i + 1)) });
+}
+
+// ---------- WebGL renderer for the large panel ----------
+const VS = `
+precision highp float;
+attribute float ax, ay, fx, fy, cval, sel;
+uniform vec4 dom, fdom;     // current / previous view domain (x0,x1,y0,y1)
+uniform float t, pass, ptSize, colourMode;
+uniform vec3 pal[10];
+uniform vec3 seq[10];
+uniform vec3 offCol, otherCol;
+varying vec4 vCol;
+void main() {
+  if (abs(sel - pass) > 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  vec2 a = vec2((ax - dom.x) / (dom.y - dom.x), (ay - dom.z) / (dom.w - dom.z));
+  vec2 f = vec2((fx - fdom.x) / (fdom.y - fdom.x), (fy - fdom.z) / (fdom.w - fdom.z));
+  vec2 p = mix(f, a, t) * 2.0 - 1.0;
+  gl_Position = vec4(p, 0.0, 1.0);
+  gl_PointSize = ptSize;
+  vec3 c;
+  if (pass < 0.5) c = offCol;
+  else if (colourMode < 0.5) {
+    int s = int(cval + 0.5);
+    c = otherCol;
+    for (int i = 0; i < 8; i++) if (i == s) c = pal[i];
+  } else {
+    float x = clamp(cval, 0.0, 1.0) * 9.0; int i0 = int(floor(x)); float fr = x - floor(x);
+    vec3 c0 = seq[0], c1 = seq[0];
+    for (int i = 0; i < 10; i++) { if (i == i0) c0 = seq[i]; if (i == i0 + 1) c1 = seq[i]; }
+    c = i0 >= 9 ? seq[9] : mix(c0, c1, fr);
+  }
+  vCol = vec4(c, pass < 0.5 ? 0.55 : 0.7);
+}`;
+const FS = `
+precision mediump float;
+varying vec4 vCol;
+void main() {
+  vec2 d = gl_PointCoord - 0.5; float r = dot(d, d);
+  if (r > 0.25) discard;
+  gl_FragColor = vec4(vCol.rgb * vCol.a, vCol.a);
+}`;
+
+class GLPoints {
+  constructor(canvas) {
+    const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false });
+    if (!gl) throw new Error('WebGL not available');
+    this.gl = gl; this.canvas = canvas;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog); this.prog = prog;
+    this.loc = {}; for (const a of ['ax','ay','fx','fy','cval','sel']) this.loc[a] = gl.getAttribLocation(prog, a);
+    this.u = {}; for (const u of ['dom','fdom','t','pass','ptSize','colourMode','pal','seq','offCol','otherCol']) this.u[u] = gl.getUniformLocation(prog, u + (u === 'pal' || u === 'seq' ? '[0]' : ''));
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.axisBufs = []; this.cvalBuf = gl.createBuffer(); this.selBuf = gl.createBuffer();
+  }
+  upload(ds) {
+    const gl = this.gl;
+    for (const b of this.axisBufs) gl.deleteBuffer(b);
+    this.axisBufs = ds.axes.map(a => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a.values, gl.STATIC_DRAW); return b; });
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.selBuf); gl.bufferData(gl.ARRAY_BUFFER, ds.n, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cvalBuf); gl.bufferData(gl.ARRAY_BUFFER, ds.n * 4, gl.DYNAMIC_DRAW);
+    this.n = ds.n;
+  }
+  setColours(cval, numeric) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.cvalBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, cval); this.colourMode = numeric ? 1 : 0; }
+  setMask(mask) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.selBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, mask); }
+  bindAttr(name, buf, type = this.gl.FLOAT, normalised = false) {
+    const gl = this.gl, l = this.loc[name]; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 1, type, normalised, 0, 0);
+  }
+  draw(s) {
+    // s: {xi, yi, fxi, fyi, dom:[4], fdom:[4], t, ptSize}
+    const gl = this.gl;
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.bindAttr('ax', this.axisBufs[s.xi]); this.bindAttr('ay', this.axisBufs[s.yi]);
+    this.bindAttr('fx', this.axisBufs[s.fxi]); this.bindAttr('fy', this.axisBufs[s.fyi]);
+    this.bindAttr('cval', this.cvalBuf); this.bindAttr('sel', this.selBuf, gl.UNSIGNED_BYTE, false);
+    const u = this.u;
+    gl.uniform4fv(u.dom, s.dom); gl.uniform4fv(u.fdom, s.fdom); gl.uniform1f(u.t, s.t);
+    gl.uniform1f(u.ptSize, s.ptSize); gl.uniform1f(u.colourMode, this.colourMode || 0);
+    const flat = a => new Float32Array(a.flatMap(h => hexRGB(h).map(x => x / 255)));
+    gl.uniform3fv(u.pal, flat([...theme.cat, theme.other, theme.other]));
+    gl.uniform3fv(u.seq, flat(theme.seq));
+    gl.uniform3fv(u.offCol, flat([theme.off])); gl.uniform3fv(u.otherCol, flat([theme.other]));
+    gl.uniform1f(u.pass, 0); gl.drawArrays(gl.POINTS, 0, this.n);   // unselected underneath
+    gl.uniform1f(u.pass, 1); gl.drawArrays(gl.POINTS, 0, this.n);   // selected on top
+  }
+  sync() { const px = new Uint8Array(4); this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, px); }
+}
+
+// ---------- uniform-grid spatial index for hover ----------
+class GridIndex {
+  constructor(xs, ys, dom, G = 256) {
+    const n = xs.length; this.G = G; this.dom = dom; this.xs = xs; this.ys = ys;
+    const sx = G / (dom[1] - dom[0]), sy = G / (dom[3] - dom[2]);
+    const cell = new Uint32Array(n), start = new Uint32Array(G * G + 1);
+    for (let i = 0; i < n; i++) {
+      let cx = ((xs[i] - dom[0]) * sx) | 0, cy = ((ys[i] - dom[2]) * sy) | 0;
+      cx = cx < 0 ? 0 : cx >= G ? G - 1 : cx; cy = cy < 0 ? 0 : cy >= G ? G - 1 : cy;
+      const c = cy * G + cx; cell[i] = c; start[c + 1]++;
+    }
+    for (let c = 0; c < G * G; c++) start[c + 1] += start[c];
+    const fill = start.slice(0, G * G), order = new Uint32Array(n);
+    for (let i = 0; i < n; i++) order[fill[cell[i]]++] = i;
+    this.start = start; this.order = order; this.sx = sx; this.sy = sy;
+  }
+  nearest(x, y, rx, ry, mask) { // rx, ry: search radius in data units; prefers selected points
+    const { G, dom, sx, sy, start, order, xs, ys } = this;
+    const c0 = Math.max(0, ((x - rx - dom[0]) * sx) | 0), c1 = Math.min(G - 1, ((x + rx - dom[0]) * sx) | 0);
+    const r0 = Math.max(0, ((y - ry - dom[2]) * sy) | 0), r1 = Math.min(G - 1, ((y + ry - dom[2]) * sy) | 0);
+    let best = -1, bd = 1, bestSel = -1;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const k = r * G + c;
+      for (let j = start[k]; j < start[k + 1]; j++) {
+        const i = order[j]; const dx = (xs[i] - x) / rx, dy = (ys[i] - y) / ry; const d = dx * dx + dy * dy;
+        if (d < 1) { const s = mask[i]; if (s > bestSel || (s === bestSel && d < bd)) { bd = d; best = i; bestSel = s; } }
+      }
+    }
+    return best;
+  }
+}
+
+// ---------- the painter ----------
+const P = {
+  ds: null, mask: null, cval: null, colourBy: 0, highlight: -1, pinned: -1,
+  pair: { x: 0, y: 1 }, view: null, from: null, anim: null, index: null,
+  layout: null, binIdx: [], binN: 0, cellImgs: [], dpr: Math.min(2, window.devicePixelRatio || 1),
+  timings: {}
+};
+const $ = id => document.getElementById(id);
+const splomC = $('splom'), glC = $('gl'), ovC = $('overlay');
+let gl;
+
+function computeLayout() {
+  const k = P.ds.axes.length;
+  const avail = Math.max(420, Math.min(window.innerHeight - 90, window.innerWidth - 340, 900));
+  const n = k - 1;                              // grid of (k-1)x(k-1), lower triangle incl. diagonal
+  const pairs = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c <= r; c++) pairs.push({ i: c, j: r, x: c, y: r + 1 });
+  let W, H, cs, prev;
+  const m = Math.floor(n / 2);
+  const ox = 18, ob = 18;                      // room for the small-panel axis names
+  if (m >= 2) { W = H = avail; cs = (W - ox) / n; const s = m * cs; prev = { x: W - s, y: 0, s }; }
+  else { cs = Math.min(avail / 2, 260) / Math.max(n, 1); const gw = ox + cs * n; const s = Math.max(avail - gw - 20, 300);
+    W = gw + 20 + s; H = Math.max(cs * n + ob, s); prev = { x: gw + 20, y: 0, s }; }
+  const pad = { l: 46, b: 38, t: 8, r: 10 };
+  prev.inner = { x: prev.x + pad.l, y: prev.y + pad.t, w: prev.s - pad.l - pad.r, h: prev.s - pad.t - pad.b };
+  P.layout = { W, H, cs, ox, pairs, prev, cellPad: Math.max(3, cs * 0.06) };
+  const d = P.dpr; const plot = $('plot'); plot.style.width = W + 'px'; plot.style.height = H + 'px';
+  for (const c of [splomC, ovC]) { c.width = W * d; c.height = H * d; c.style.width = W + 'px'; c.style.height = H + 'px'; }
+  const I = prev.inner;
+  glC.width = Math.round(I.w * d); glC.height = Math.round(I.h * d);
+  Object.assign(glC.style, { left: I.x + 'px', top: I.y + 'px', width: I.w + 'px', height: I.h + 'px' });
+  // per-axis bin indices for the small-panel density images
+  const B = Math.max(16, Math.round((cs - 2 * P.layout.cellPad) * d));
+  if (B !== P.binN || P.binIdx.length !== k) {
+    const t0 = performance.now();
+    P.binN = B; P.binIdx = P.ds.axes.map(a => { const v = a.values, out = new Uint16Array(v.length), s = B / (a.max - a.min);
+      for (let i = 0; i < v.length; i++) { let b = ((v[i] - a.min) * s) | 0; out[i] = b < 0 ? 0 : b >= B ? B - 1 : b; } return out; });
+    P.timings.binIndex = performance.now() - t0;
+  }
+}
+
+function axisDom(a) { const A = P.ds.axes[a]; return [A.min, A.max]; }
+function fullView(pair) { const x = axisDom(pair.x), y = axisDom(pair.y); return [x[0], x[1], y[0], y[1]]; }
+
+function rebuildColours() {
+  const ds = P.ds, m = ds.meta[P.colourBy], n = ds.n;
+  const cval = P.cval || (P.cval = new Float32Array(n));
+  if (!m) cval.fill(0);
+  else if (m.type === 'cat') { const slot = m.slot, codes = m.codes; for (let i = 0; i < n; i++) { const s = slot[codes[i]]; cval[i] = s < 0 ? 8 : s; } }
+  else { const v = m.values, lo = m.min, sp = (m.max - m.min) || 1; for (let i = 0; i < n; i++) cval[i] = (v[i] - lo) / sp; }
+  gl.setColours(cval, m && m.type === 'num');
+  // RGB per point for density images
+  const rgb = P.rgb || (P.rgb = new Uint8Array(n * 3));
+  const catRGB = [...theme.cat, theme.other].map(hexRGB), seqRGB = theme.seq.map(hexRGB);
+  for (let i = 0; i < n; i++) {
+    let c;
+    if (m && m.type === 'num') { const x = Math.min(0.9999, Math.max(0, cval[i])) * 9; const i0 = x | 0, f = x - i0, a = seqRGB[i0], b = seqRGB[Math.min(9, i0 + 1)];
+      rgb[i * 3] = a[0] + (b[0] - a[0]) * f; rgb[i * 3 + 1] = a[1] + (b[1] - a[1]) * f; rgb[i * 3 + 2] = a[2] + (b[2] - a[2]) * f; continue; }
+    c = catRGB[cval[i] | 0]; rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2];
+  }
+}
+
+function setMask(fn) { // fn(i) → 0/1, or null = all selected
+  const n = P.ds.n, mask = P.mask; let count = 0;
+  if (!fn) { mask.fill(1); count = n; } else for (let i = 0; i < n; i++) count += (mask[i] = fn(i));
+  gl.setMask(mask); P.selCount = count; return count;
+}
+
+// density images for the small panels: one pass over the points per cell
+function buildCellImages() {
+  const t0 = performance.now();
+  const { pairs } = P.layout, B = P.binN, n = P.ds.n, mask = P.mask, rgb = P.rgb, off = hexRGB(theme.off);
+  const nb = B * B, cntS = new Float32Array(nb), cntU = new Float32Array(nb), r = new Float32Array(nb), g = new Float32Array(nb), b = new Float32Array(nb);
+  P.cellImgs = pairs.map(p => {
+    cntS.fill(0); cntU.fill(0); r.fill(0); g.fill(0); b.fill(0);
+    const bx = P.binIdx[p.x], by = P.binIdx[p.y];
+    for (let i = 0; i < n; i++) {
+      const k = (B - 1 - by[i]) * B + bx[i];
+      if (mask[i]) { cntS[k]++; const j = i * 3; r[k] += rgb[j]; g[k] += rgb[j + 1]; b[k] += rgb[j + 2]; } else cntU[k]++;
+    }
+    let mx = 1; for (let k = 0; k < nb; k++) { const c = cntS[k] + cntU[k]; if (c > mx) mx = c; }
+    const lm = Math.log1p(mx), img = new ImageData(B, B), d = img.data;
+    for (let k = 0; k < nb; k++) {
+      const s = cntS[k], u = cntU[k], o = k * 4;
+      if (s > 0) { d[o] = r[k] / s; d[o + 1] = g[k] / s; d[o + 2] = b[k] / s; d[o + 3] = 255 * (0.35 + 0.65 * Math.log1p(s) / lm); }
+      else if (u > 0) { d[o] = off[0]; d[o + 1] = off[1]; d[o + 2] = off[2]; d[o + 3] = 255 * (0.3 + 0.5 * Math.log1p(u) / lm); }
+    }
+    return img;
+  });
+  P.timings.cells = performance.now() - t0;
+  drawSplom();
+}
+
+function drawSplom() {
+  const ctx = splomC.getContext('2d'), d = P.dpr, L = P.layout, cs = L.cs, pd = L.cellPad, ox = L.ox;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, splomC.width, splomC.height);
+  const names = P.ds.axes.map(a => a.name);
+  L.pairs.forEach((p, idx) => {
+    const x0 = ox + p.i * cs, y0 = p.j * cs;
+    const img = P.cellImgs[idx]; if (img) ctx.putImageData(img, Math.round((x0 + pd) * d), Math.round((y0 + pd) * d));
+  });
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  L.pairs.forEach(p => {
+    const x0 = ox + p.i * cs, y0 = p.j * cs, on = p.x === P.pair.x && p.y === P.pair.y;
+    ctx.strokeStyle = on ? theme.ink2 : theme.grid; ctx.lineWidth = on ? 2 : 1;
+    ctx.strokeRect(x0 + pd - 0.5, y0 + pd - 0.5, cs - 2 * pd + 1, cs - 2 * pd + 1);
+  });
+  ctx.fillStyle = theme.ink2; ctx.font = `${Math.max(9, Math.min(12, cs / 7))}px system-ui, sans-serif`; ctx.textAlign = 'center';
+  const n = P.ds.axes.length - 1;
+  for (let c = 0; c < n; c++) ctx.fillText(names[c], ox + c * cs + cs / 2, n * cs + 12);
+  for (let r = 0; r < n; r++) { ctx.save(); ctx.translate(9, r * cs + cs / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(names[r + 1], 0, 0); ctx.restore(); }
+}
+
+// ---------- large panel ----------
+function ptSize() { const I = P.layout.prev.inner; const dens = P.ds.n / (I.w * I.h); return P.dpr * Math.max(1.5, Math.min(5, 2.2 / Math.sqrt(Math.max(dens, 0.05)) * 0.9)); }
+function render(t = 1) {
+  const f = P.from || { pair: P.pair, view: P.view };
+  gl.draw({ xi: P.pair.x, yi: P.pair.y, fxi: f.pair.x, fyi: f.pair.y, dom: P.view, fdom: f.view, t, ptSize: ptSize() });
+}
+function drawOverlay(brushRect) {
+  const ctx = ovC.getContext('2d'), d = P.dpr, L = P.layout, I = L.prev.inner, v = P.view;
+  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, L.W, L.H);
+  const sx = x => I.x + (x - v[0]) / (v[1] - v[0]) * I.w, sy = y => I.y + I.h - (y - v[2]) / (v[3] - v[2]) * I.h;
+  ctx.strokeStyle = theme.grid; ctx.lineWidth = 1; ctx.strokeRect(I.x - 0.5, I.y - 0.5, I.w + 1, I.h + 1);
+  ctx.fillStyle = theme.ink2; ctx.font = '11px system-ui, sans-serif';
+  const ticks = (a, b, n = 5) => { const step0 = (b - a) / n, mag = 10 ** Math.floor(Math.log10(step0)), e = step0 / mag;
+    const step = (e >= 5 ? 10 : e >= 2 ? 5 : e >= 1 ? 2 : 1) * mag; const out = []; for (let x = Math.ceil(a / step) * step; x <= b; x += step) out.push(+x.toPrecision(12)); return out; };
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const x of ticks(v[0], v[1])) { const px = sx(x); ctx.fillRect(px, I.y + I.h, 1, 4); ctx.fillText(x, px, I.y + I.h + 6); }
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const y of ticks(v[2], v[3])) { const py = sy(y); ctx.fillRect(I.x - 4, py, 4, 1); ctx.fillText(y, I.x - 7, py); }
+  ctx.fillStyle = theme.ink; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(P.ds.axes[P.pair.x].name, I.x + I.w / 2, I.y + I.h + 32);
+  ctx.save(); ctx.translate(L.prev.x + 11, I.y + I.h / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(P.ds.axes[P.pair.y].name, 0, 0); ctx.restore();
+  if (brushRect) { ctx.fillStyle = 'rgba(128,128,128,0.12)'; ctx.strokeStyle = theme.ink2; ctx.setLineDash([4, 3]);
+    ctx.fillRect(brushRect.x, brushRect.y, brushRect.w, brushRect.h); ctx.strokeRect(brushRect.x + .5, brushRect.y + .5, brushRect.w, brushRect.h); ctx.setLineDash([]); }
+  const ring = (i, w) => { const px = sx(P.ds.axes[P.pair.x].values[i]), py = sy(P.ds.axes[P.pair.y].values[i]);
+    if (px < I.x || px > I.x + I.w || py < I.y || py > I.y + I.h) return;
+    ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.lineWidth = w + 2; ctx.strokeStyle = theme.surface; ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = theme.ink; ctx.stroke(); };
+  if (P.pinned >= 0) ring(P.pinned, 2);
+  if (P.hovered >= 0 && P.hovered !== P.pinned) ring(P.hovered, 1.5);
+}
+
+function rebuildIndex() {
+  const t0 = performance.now();
+  P.index = new GridIndex(P.ds.axes[P.pair.x].values, P.ds.axes[P.pair.y].values, fullView(P.pair));
+  P.timings.index = performance.now() - t0;
+}
+
+function showPair(pair, animate = true) {
+  if (P.anim) cancelAnimationFrame(P.anim);
+  P.from = { pair: { ...P.pair }, view: P.view.slice() };
+  P.pair = { x: pair.x, y: pair.y }; P.view = fullView(P.pair); P.pinned = -1; P.hovered = -1;
+  rebuildIndex(); drawSplom();
+  if (!animate) { P.from = null; render(); drawOverlay(); return Promise.resolve(); }
+  return new Promise(res => {
+    const t0 = performance.now(), dur = 800; let frames = 0;
+    const step = now => { const t = Math.min(1, (now - t0) / dur), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      render(e); frames++;
+      if (t < 1) P.anim = requestAnimationFrame(step); else { P.from = null; P.anim = null; drawOverlay(); P.timings.transitionFps = frames / ((performance.now() - t0) / 1000); res(); } };
+    P.anim = requestAnimationFrame(step);
+  });
+}
+
+// ---------- legend, colour-by, hover text ----------
+function drawLegend() {
+  const ds = P.ds, cb = $('colourby'), lg = $('legend');
+  cb.innerHTML = ''; ds.meta.forEach((m, i) => { const a = document.createElement('a'); a.textContent = m.name; a.className = i === P.colourBy ? 'on' : '';
+    a.onclick = () => { P.colourBy = i; P.highlight = -1; rebuildColours(); setMask(null); afterSelection(); drawLegend(); }; cb.appendChild(a); });
+  lg.innerHTML = '';
+  const m = ds.meta[P.colourBy]; if (!m) return;
+  if (m.type === 'num') {
+    lg.innerHTML = `<div id="ramp" style="background:linear-gradient(90deg,${theme.seq.join(',')})"></div><div class="ramp-labels"><span>${fmt(m.min)}</span><span>${m.name}</span><span>${fmt(m.max)}</span></div>`;
+    return;
+  }
+  const order = [...m.counts.keys()].sort((a, b) => (m.slot[a] < 0) - (m.slot[b] < 0) || m.counts[b] - m.counts[a]);
+  const shown = order.slice(0, 40);
+  for (const c of shown) {
+    const el = document.createElement('div'); el.className = 'legend-item' + (P.highlight >= 0 && P.highlight !== c ? ' off' : '');
+    const col = m.slot[c] >= 0 ? theme.cat[m.slot[c]] : theme.other;
+    el.innerHTML = `<span class="sw" style="background:${col}"></span><span>${esc(m.labels[c] || 'Unknown')}</span><span class="n">${m.counts[c].toLocaleString('en-GB')}</span>`;
+    el.onclick = () => { P.highlight = P.highlight === c ? -1 : c; const codes = m.codes;
+      setMask(P.highlight < 0 ? null : i => (codes[i] === c ? 1 : 0)); afterSelection(); drawLegend(); };
+    lg.appendChild(el);
+  }
+  if (order.length > shown.length) lg.insertAdjacentHTML('beforeend', `<div class="hint">+ ${order.length - shown.length} more categories (grouped as “Other” in colour)</div>`);
+  else if (order.some(c => m.slot[c] < 0 && !/^(unknown|na|n\/a|)$/i.test(m.labels[c]))) lg.insertAdjacentHTML('beforeend', `<div class="hint">Categories beyond the 8 most frequent share the grey “Other” colour.</div>`);
+}
+const fmt = x => (Math.abs(x) >= 1000 || Number.isInteger(x)) ? x.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : (+x.toPrecision(4)).toString();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function showHover(i) {
+  const ds = P.ds, h = $('hover'); if (i < 0) return;
+  const rows = [[ds.idName, ds.id(i)], [ds.axes[P.pair.x].name, fmt(ds.axes[P.pair.x].values[i])], [ds.axes[P.pair.y].name, fmt(ds.axes[P.pair.y].values[i])]];
+  for (const m of ds.meta) rows.push([m.name, m.type === 'cat' ? (m.labels[m.codes[i]] || 'Unknown') : fmt(m.values[i])]);
+  h.innerHTML = rows.map(([k, v]) => `<div><span class="k">${esc(k)}:</span> ${esc(v)}</div>`).join('');
+}
+
+function afterSelection(skipCells) {
+  render(); drawOverlay();
+  if (!skipCells) buildCellImages();
+}
+
+// ---------- interaction on the large panel ----------
+function toData(px, py) { const I = P.layout.prev.inner, v = P.view;
+  return [v[0] + (px - I.x) / I.w * (v[1] - v[0]), v[2] + (I.y + I.h - py) / I.h * (v[3] - v[2])]; }
+function inPlot(px, py) { const I = P.layout.prev.inner; return px >= I.x && px <= I.x + I.w && py >= I.y && py <= I.y + I.h; }
+function localXY(e) { const r = ovC.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+function brushSelect(x0, y0, x1, y1) {
+  const t0 = performance.now();
+  const xs = P.ds.axes[P.pair.x].values, ys = P.ds.axes[P.pair.y].values;
+  const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(y0, y1), d = Math.max(y0, y1);
+  const n = setMask(i => { const x = xs[i], y = ys[i]; return (x >= a && x <= b && y >= c && y <= d) ? 1 : 0; });
+  P.timings.brushMask = performance.now() - t0;
+  $('search_results').textContent = n.toLocaleString('en-GB') + ' selected';
+  return n;
+}
+
+let drag = null, lastCellBuild = 0, cellTimer = null;
+ovC.addEventListener('mousedown', e => {
+  const [px, py] = localXY(e);
+  if (inPlot(px, py)) { drag = { px, py, pan: e.shiftKey, view: P.view.slice(), moved: false }; e.preventDefault(); return; }
+  const L = P.layout, cs = L.cs, ox = L.ox; // click on a small panel
+  for (const p of L.pairs) if (px >= ox + p.i * cs && px < ox + (p.i + 1) * cs && py >= p.j * cs && py < (p.j + 1) * cs) { showPair(p); return; }
+});
+window.addEventListener('mousemove', e => {
+  if (!P.ds) return;
+  const [px, py] = localXY(e);
+  if (drag) {
+    if (Math.abs(px - drag.px) + Math.abs(py - drag.py) > 3) drag.moved = true;
+    if (!drag.moved) return;
+    if (drag.pan) { const I = P.layout.prev.inner, v = drag.view, dx = (px - drag.px) / I.w * (v[1] - v[0]), dy = (py - drag.py) / I.h * (v[3] - v[2]);
+      P.view = [v[0] - dx, v[1] - dx, v[2] + dy, v[3] + dy]; render(); drawOverlay(); return; }
+    const I = P.layout.prev.inner, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+    const qx = cl(px, I.x, I.x + I.w), qy = cl(py, I.y, I.y + I.h);
+    const [x0, y0] = toData(drag.px, drag.py), [x1, y1] = toData(qx, qy);
+    brushSelect(x0, y0, x1, y1); P.highlight = -1; P.pinned = -1;
+    render(); drawOverlay({ x: Math.min(drag.px, qx), y: Math.min(drag.py, qy), w: Math.abs(qx - drag.px), h: Math.abs(qy - drag.py) });
+    // small panels refresh at most every 150 ms while brushing
+    const now = performance.now(); clearTimeout(cellTimer);
+    if (now - lastCellBuild > 150) { lastCellBuild = now; buildCellImages(); } else cellTimer = setTimeout(buildCellImages, 150);
+    return;
+  }
+  if (inPlot(px, py) && P.index) {
+    const t0 = performance.now(); const I = P.layout.prev.inner, v = P.view;
+    const [x, y] = toData(px, py), rx = 7 / I.w * (v[1] - v[0]), ry = 7 / I.h * (v[3] - v[2]);
+    const i = P.index.nearest(x, y, rx, ry, P.mask); P.timings.hover = performance.now() - t0;
+    if (i !== P.hovered) { P.hovered = i; drawOverlay(); if (i >= 0) showHover(i); }
+  } else if (P.hovered >= 0) { P.hovered = -1; drawOverlay(); }
+});
+window.addEventListener('mouseup', e => {
+  if (!drag) return; const d = drag; drag = null;
+  if (!d.moved && !d.pan) {           // click: pin the nearest point, or clear the selection
+    if (P.hovered >= 0) { const i = P.hovered; P.pinned = i; setMask(j => (j === i ? 1 : 0)); showHover(i); $('search_results').textContent = '1 selected'; }
+    else { P.pinned = -1; P.highlight = -1; setMask(null); $('search_results').textContent = ''; drawLegend(); }
+    afterSelection(); return;
+  }
+  if (!d.pan) { clearTimeout(cellTimer); buildCellImages(); drawOverlay(); }
+});
+ovC.addEventListener('wheel', e => {
+  const [px, py] = localXY(e); if (!inPlot(px, py)) return; e.preventDefault();
+  const [x, y] = toData(px, py), k = Math.exp(e.deltaY * 0.0015), v = P.view;
+  P.view = [x + (v[0] - x) * k, x + (v[1] - x) * k, y + (v[2] - y) * k, y + (v[3] - y) * k]; render(); drawOverlay();
+}, { passive: false });
+ovC.addEventListener('dblclick', e => { const [px, py] = localXY(e); if (inPlot(px, py)) { P.view = fullView(P.pair); render(); drawOverlay(); } });
+
+// ---------- search: match dictionaries, not rows ----------
+function search(term, exact) {
+  const t0 = performance.now(), ds = P.ds, q = term.toLowerCase().trim(); if (!q) return null;
+  const hit = s => exact ? s === q : s.includes(q);
+  const catHits = []; // [codes, Uint8Array of matching codes]
+  for (const m of ds.meta) if (m.type === 'cat') { const ok = new Uint8Array(m.labels.length); let any = false;
+    m.lower.forEach((s, c) => { if (hit(s)) { ok[c] = 1; any = true; } }); if (any) catHits.push([m.codes, ok]); }
+  let idTest = null;
+  if (ds.idPrefix) { // synthetic IDs are computable, so test arithmetic instead of building 300k strings
+    const pfx = ds.idPrefix.toLowerCase();
+    if (exact) { const m = q.startsWith(pfx) && /^\d+$/.test(q.slice(pfx.length)) ? parseInt(q.slice(pfx.length), 10) - 1 : -1; idTest = i => i === m; }
+    else idTest = i => ds.id(i).toLowerCase().includes(q);
+  } else idTest = i => hit(String(ds.id(i)).toLowerCase());
+  const nums = ds.meta.filter(m => m.type === 'num'); const qn = +q; const numOk = exact && q !== '' && qn === qn;
+  const count = setMask(i => {
+    for (const [codes, ok] of catHits) if (ok[codes[i]]) return 1;
+    if (numOk) for (const m of nums) if (m.values[i] === qn) return 1;
+    return idTest(i) ? 1 : 0;
+  });
+  P.timings.search = performance.now() - t0;
+  return count;
+}
+$('searchform').addEventListener('submit', e => { e.preventDefault();
+  const n = search($('search_input').value, $('search_exact').checked); if (n === null) return;
+  P.highlight = -1; P.pinned = -1;
+  $('search_results').textContent = `${n.toLocaleString('en-GB')} found · ${P.timings.search.toFixed(1)} ms`; afterSelection(); drawLegend(); });
+$('search_input').addEventListener('input', () => ($('search_results').textContent = ''));
+
+// ---------- snapshot: composite the three canvases ----------
+function snapshotBlob() {
+  return new Promise(res => {
+    const L = P.layout, d = P.dpr, out = document.createElement('canvas'); out.width = L.W * d; out.height = L.H * d;
+    const ctx = out.getContext('2d'); ctx.fillStyle = theme.surface; ctx.fillRect(0, 0, out.width, out.height);
+    render(); // WebGL buffer must be read in the same task as the draw
+    ctx.drawImage(splomC, 0, 0); ctx.drawImage(glC, Math.round(L.prev.inner.x * d), Math.round(L.prev.inner.y * d)); ctx.drawImage(ovC, 0, 0);
+    out.toBlob(res, 'image/png');
+  });
+}
+$('snapshot').onclick = async () => { const t0 = performance.now(); const b = await snapshotBlob(); P.timings.snapshot = performance.now() - t0;
+  const url = URL.createObjectURL(b); $('snapimg').src = url; $('snapdl').href = url; $('snapdlg').showModal();
+  setStatus(`Snapshot rendered in ${P.timings.snapshot.toFixed(0)} ms`); };
+$('snapclose').onclick = () => $('snapdlg').close();
+
+// ---------- loading ----------
+function setStatus(s) { $('status').textContent = s; }
+function load(ds, extraTimings = {}) {
+  const t0 = performance.now();
+  P.ds = ds; P.mask = new Uint8Array(ds.n).fill(1); P.cval = null; P.rgb = null; P.colourBy = 0; P.highlight = -1; P.pinned = -1; P.hovered = -1;
+  P.binN = 0; P.timings = { ...extraTimings };
+  computeLayout();
+  const tu = performance.now(); gl.upload(ds); rebuildColours(); setMask(null); P.timings.gpuUpload = performance.now() - tu;
+  P.pair = { x: 0, y: 1 }; P.view = fullView(P.pair); P.from = null; rebuildIndex();
+  buildCellImages(); render(); gl.sync(); drawOverlay(); drawLegend();
+  P.timings.firstPaint = performance.now() - t0 + (extraTimings.generate || 0) + (extraTimings.parse || 0) + (extraTimings.read || 0);
+  $('loading').style.display = 'none';
+  setStatus(`${ds.n.toLocaleString('en-GB')} ${P.unit || 'rows'} × ${ds.axes.length} axes · painted in ${P.timings.firstPaint.toFixed(0)} ms`);
+  showTimings();
+}
+function regenerate() {
+  $('loading').style.display = 'flex';
+  P.unit = 'rows';
+  setTimeout(() => { const n = +$('rows').value, k = +$('axes').value, t0 = performance.now(); const ds = generateDataset(n, k); load(ds, { generate: performance.now() - t0 }); }, 20);
+}
+$('regen').onclick = regenerate;
+$('csv').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; $('loading').style.display = 'flex'; setStatus('Parsing in background…');
+  P.unit = 'rows';
+  try { const t0 = performance.now(); const res = await parseCSVInWorker(f); const tw = performance.now() - t0;
+    const tb = performance.now(); const ds = datasetFromColumns(res);
+    load(ds, { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb });
+  } catch (err) { setStatus('Could not load CSV: ' + err.message); $('loading').style.display = 'none'; }
+};
+window.addEventListener('resize', () => { if (!P.ds) return; computeLayout(); buildCellImages(); render(); drawOverlay(); });
+
+// ---------- benchmark ----------
+function showTimings(extra) {
+  const t = { ...P.timings, ...(extra || {}) }; const rows = [];
+  const add = (label, v, unit = 'ms', dp = 1) => { if (v !== undefined && v === v) rows.push(`<tr><td>${label}</td><td>${typeof v === 'number' ? v.toFixed(dp) : v} ${unit}</td></tr>`); };
+  add('Rows × axes', `${P.ds.n.toLocaleString('en-GB')} × ${P.ds.axes.length}`, '');
+  add('Small panels', P.layout.pairs.length + ' (+1 large)', '');
+  add('Generate data', t.generate); add('Read file (worker)', t.read); add('Parse CSV (worker)', t.parse); add('Build columns', t.columns);
+  add('GPU upload + colours', t.gpuUpload); add('Bin indices', t.binIndex); add('Small-panel density images', t.cells);
+  add('Hover index build', t.index); add('First paint (total)', t.firstPaint, 'ms', 0);
+  add('Large panel redraw (mean)', t.frame, 'ms', 2); add('Brush update (mask + upload + draw)', t.brush, 'ms', 2);
+  add('Small panels rebuild (mean)', t.cellsMean); add('Hover lookup (mean)', t.hoverMean, 'µs', 0);
+  add('Search: category label', t.searchCat); add('Search: ID substring', t.searchSub); add('Search: exact ID', t.searchExact);
+  add('Axis-pair transition', t.transitionFps, 'fps', 0); add('Snapshot PNG', t.snapshot, 'ms', 0);
+  add('JS heap used', t.heapMB, 'MB', 0); add('Renderer', t.renderer, '');
+  $('benchtable').innerHTML = rows.join('');
+}
+async function runBenchmark() {
+  $('bench').disabled = true; setStatus('Benchmarking…');
+  const r = {}, ds = P.ds, frame = () => new Promise(res => requestAnimationFrame(res));
+  await frame();
+  // 1. large panel redraw, synchronised with the GPU
+  let t0 = performance.now(); for (let i = 0; i < 30; i++) { render(); gl.sync(); } r.frame = (performance.now() - t0) / 30;
+  // 2. brushing: 40 random rectangles in the current pair
+  const rnd = mulberry32(7), v = P.view; t0 = performance.now();
+  for (let i = 0; i < 40; i++) { const x0 = v[0] + rnd() * (v[1] - v[0]), y0 = v[2] + rnd() * (v[3] - v[2]);
+    brushSelect(x0, y0, x0 + (v[1] - v[0]) * 0.3, y0 + (v[3] - v[2]) * 0.3); render(); gl.sync(); }
+  r.brush = (performance.now() - t0) / 40;
+  // 3. small-panel rebuild
+  t0 = performance.now(); for (let i = 0; i < 3; i++) buildCellImages(); r.cellsMean = (performance.now() - t0) / 3;
+  // 4. hover lookups
+  const I = P.layout.prev.inner; t0 = performance.now();
+  for (let i = 0; i < 2000; i++) { const [x, y] = toData(I.x + rnd() * I.w, I.y + rnd() * I.h); P.index.nearest(x, y, 7 / I.w * (v[1] - v[0]), 7 / I.h * (v[3] - v[2]), P.mask); }
+  r.hoverMean = (performance.now() - t0) / 2000 * 1000;
+  // 5. search
+  const cat = ds.meta.find(m => m.type === 'cat');
+  if (cat) { search(cat.labels[1], true); r.searchCat = P.timings.search; }
+  search(String(ds.id(Math.floor(ds.n / 2))).slice(0, 4), false); r.searchSub = P.timings.search;
+  search(String(ds.id(12345 % ds.n)), true); r.searchExact = P.timings.search;
+  setMask(null); afterSelection(); $('search_results').textContent = '';
+  // 6. transition to another axis pair and back
+  if (P.layout.pairs.length > 1) { await showPair(P.layout.pairs[P.layout.pairs.length - 1]); r.transitionFps = P.timings.transitionFps; await showPair(P.layout.pairs[0]); }
+  // 7. snapshot
+  t0 = performance.now(); await snapshotBlob(); r.snapshot = performance.now() - t0;
+  if (performance.memory) r.heapMB = performance.memory.usedJSHeapSize / 1048576;
+  const dbg = gl.gl.getExtension('WEBGL_debug_renderer_info'); r.renderer = dbg ? gl.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'WebGL';
+  Object.assign(P.timings, r); showTimings();
+  window.__benchResults = { ...P.timings, n: ds.n, k: ds.axes.length };
+  $('bench').disabled = false; setStatus('Benchmark complete');
+  return window.__benchResults;
+}
+$('bench').onclick = runBenchmark;
+window.runBenchmark = runBenchmark;
+
+// ---------- start ----------
+detectTheme();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { detectTheme(); if (P.ds) { rebuildColours(); buildCellImages(); render(); drawOverlay(); drawLegend(); } });
+async function loadSiteData() {
+  $('loading').style.display = 'flex'; $('loading').textContent = 'Loading data…'; setStatus('Downloading and parsing in the background…');
+  try {
+    const t0 = performance.now(); const res = await parseCSVInWorker(SITE.dataUrl); const tw = performance.now() - t0;
+    const tb = performance.now(); const ds = datasetFromColumns(res);
+    P.unit = SITE.unit;
+    load(ds, { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb });
+  } catch (err) {
+    $('loading').innerHTML = '';
+    const msg = document.createElement('div'); msg.style.maxWidth = '440px'; msg.style.textAlign = 'center';
+    msg.textContent = `Could not load ${SITE.dataUrl} (${err.message}). Add the data file to the repository (see README), or load a CSV with the button above.`;
+    $('loading').appendChild(msg); setStatus('');
+  }
+}
+const devMode = () => location.hash === '#dev';
+function applyMode() { document.body.classList.toggle('devmode', devMode()); }
+$('sitetitle').textContent = SITE.title;
+$('credit').innerHTML = SITE.credit;
+applyMode();
+window.addEventListener('hashchange', () => { applyMode(); if (devMode() && !P.ds) regenerate(); });
+try { gl = new GLPoints(glC); devMode() ? regenerate() : loadSiteData(); }
+catch (err) { $('loading').textContent = 'This viewer needs WebGL: ' + err.message; }
+</script>
+</body>
+</html>
