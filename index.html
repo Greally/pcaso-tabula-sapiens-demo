@@ -40,7 +40,7 @@ button { background: var(--surface-2); border: 1px solid var(--border); border-r
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
 #app { display: flex; gap: 16px; padding: 14px 16px; align-items: flex-start; flex-wrap: wrap; }
-#plot { position: relative; flex: none; }
+#plot { position: relative; flex: none; min-width: min(640px, 100%); min-height: 420px; }
 #plot canvas { position: absolute; left: 0; top: 0; }
 #panel { flex: 1 1 280px; min-width: 260px; max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card { min-width: 0; }
@@ -67,7 +67,7 @@ table.bench td:last-child { text-align: right; }
 body:not(.devmode) .dev { display: none !important; }
 footer { padding: 4px 16px 18px; color: var(--text-secondary); font-size: 12px; }
 footer a { color: inherit; }
-#loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); font-size: 15px; }
+#loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--text-secondary); font-size: 15px; background: var(--surface-1); border: 1px dashed var(--border); border-radius: 10px; z-index: 2; }
 </style>
 </head>
 <body class="viz-root">
@@ -122,7 +122,7 @@ footer a { color: inherit; }
 // Site settings: edit these to point the page at a different dataset.
 // =============================================================================
 const SITE = {
-  dataUrl: 'data/ts_blood.csv',                 // path in this repository; a .csv.gz also works
+  dataUrl: ['data/ts_blood.csv', 'ts_blood.csv', 'data/ts_blood.csv.gz', 'ts_blood.csv.gz'],  // first one found is used
   title: 'Tabula Sapiens · blood · first 8 PCs',
   unit: 'cells',
   categorical: /leiden|louvain|cluster/i,      // numeric columns to treat as categories
@@ -434,16 +434,20 @@ let gl;
 
 function computeLayout() {
   const k = P.ds.axes.length;
-  const avail = Math.max(420, Math.min(window.innerHeight - 90, window.innerWidth - 340, 900));
+  const availW = Math.max(420, window.innerWidth - 360), availH = Math.max(380, window.innerHeight - 120);
   const n = k - 1;                              // grid of (k-1)x(k-1), lower triangle incl. diagonal
   const pairs = [];
   for (let r = 0; r < n; r++) for (let c = 0; c <= r; c++) pairs.push({ i: c, j: r, x: c, y: r + 1 });
   let W, H, cs, prev;
   const m = Math.floor(n / 2);
   const ox = 18, ob = 18;                      // room for the small-panel axis names
-  if (m >= 2) { W = H = avail; cs = (W - ox) / n; const s = m * cs; prev = { x: W - s, y: 0, s }; }
-  else { cs = Math.min(avail / 2, 260) / Math.max(n, 1); const gw = ox + cs * n; const s = Math.max(avail - gw - 20, 300);
-    W = gw + 20 + s; H = Math.max(cs * n + ob, s); prev = { x: gw + 20, y: 0, s }; }
+  // A: large panel in the empty upper triangle of the grid (legacy Pcaso layout)
+  const sideA = Math.min(availW, availH, 900), prevA = m >= 2 ? m * (sideA - ox) / n : 0;
+  // B: grid of small panels on the left, large panel beside it, whichever gives the bigger large panel
+  const sB = Math.max(300, Math.min(availH, availW * 0.56, 760)), gB = Math.min(availW - sB - 20, availH), csB = (gB - ox) / n;
+  if (m >= 2 && (prevA >= sB || csB < 34)) { W = H = sideA; cs = (W - ox) / n; const s = m * cs; prev = { x: W - s, y: 0, s }; }
+  else { cs = Math.max(csB, 34); const gw = ox + cs * n;
+    W = gw + 20 + sB; H = Math.max(cs * n + ob, sB); prev = { x: gw + 20, y: 0, s: sB }; }
   const pad = { l: 46, b: 38, t: 8, r: 10 };
   prev.inner = { x: prev.x + pad.l, y: prev.y + pad.t, w: prev.s - pad.l - pad.r, h: prev.s - pad.t - pad.b };
   P.layout = { W, H, cs, ox, pairs, prev, cellPad: Math.max(3, cs * 0.06) };
@@ -820,14 +824,17 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 async function loadSiteData() {
   $('loading').style.display = 'flex'; $('loading').textContent = 'Loading data…'; setStatus('Downloading and parsing in the background…');
   try {
-    const t0 = performance.now(); const res = await parseCSVInWorker(SITE.dataUrl); const tw = performance.now() - t0;
+    const urls = [].concat(SITE.dataUrl); let res = null, lastErr = null; const t0 = performance.now();
+    for (const u of urls) { try { res = await parseCSVInWorker(u); break; } catch (e) { lastErr = e; if (!/HTTP 404/.test(e.message)) break; } }
+    if (!res) throw lastErr;
+    const tw = performance.now() - t0;
     const tb = performance.now(); const ds = datasetFromColumns(res);
     P.unit = SITE.unit;
     load(ds, { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb });
   } catch (err) {
     $('loading').innerHTML = '';
     const msg = document.createElement('div'); msg.style.maxWidth = '440px'; msg.style.textAlign = 'center';
-    msg.textContent = `Could not load ${SITE.dataUrl} (${err.message}). Add the data file to the repository (see README), or load a CSV with the button above.`;
+    msg.textContent = `Could not load the data file (${err.message}). Put ts_blood.csv in the repository (see README), or load a CSV with the button above.`;
     $('loading').appendChild(msg); setStatus('');
   }
 }
