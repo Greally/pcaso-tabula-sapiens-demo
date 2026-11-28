@@ -65,6 +65,11 @@ table.bench td { padding: 2px 0; border-bottom: 1px solid var(--border); }
 table.bench td:last-child { text-align: right; }
 .hint { color: var(--text-secondary); font-size: 12px; }
 body:not(.devmode) .dev { display: none !important; }
+body.devmode .views { display: none; }
+.views { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.views button { border: 0; border-radius: 0; background: var(--surface-1); padding: 5px 12px; }
+.views button + button { border-left: 1px solid var(--border); }
+.views button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 footer { padding: 4px 16px 18px; color: var(--text-secondary); font-size: 12px; }
 footer a { color: inherit; }
 #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--text-secondary); font-size: 15px; background: var(--surface-1); border: 1px dashed var(--border); border-radius: 10px; z-index: 2; }
@@ -73,6 +78,7 @@ footer a { color: inherit; }
 <body class="viz-root">
 <header>
   <h1 id="sitetitle">Pcaso · WebGL painter prototype</h1>
+  <span id="views" class="views" role="group" aria-label="View"></span>
   <span class="dev" style="display:contents">
   <label>Rows <select id="rows">
     <option value="10000">10,000</option><option value="100000">100,000</option>
@@ -122,13 +128,18 @@ footer a { color: inherit; }
 // Site settings: edit these to point the page at a different dataset.
 // =============================================================================
 const SITE = {
-  dataUrl: ['data/ts_blood.csv', 'ts_blood.csv', 'data/ts_blood.csv.gz', 'ts_blood.csv.gz'],  // first one found is used
-  title: 'Tabula Sapiens · blood · first 8 PCs',
+  // Each view is one CSV of the same cells; the first file found in its list is used.
+  views: [
+    { id: 'pcs', label: 'PCs 1–8', title: 'Tabula Sapiens · blood · first 8 PCs',
+      dataUrl: ['data/ts_blood.csv', 'ts_blood.csv', 'data/ts_blood.csv.gz', 'ts_blood.csv.gz'] },
+    { id: 'umap', label: 'UMAP', title: 'Tabula Sapiens · blood · UMAP (scVI, blood only)', axisPrefix: 'UMAP',
+      dataUrl: ['data/ts_blood_umap.csv', 'ts_blood_umap.csv', 'data/ts_blood_umap.csv.gz', 'ts_blood_umap.csv.gz'] }
+  ],
   unit: 'cells',
   categorical: /leiden|louvain|cluster/i,      // numeric columns to treat as categories
   credit: 'Data: <a href="https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5">Tabula Sapiens</a> '
         + '(The Tabula Sapiens Consortium, <i>Science</i> 376, eabl4896, 2022), distributed by CZ CELLxGENE Discover under '
-        + '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; PCs and annotations as published, rows reduced to selected columns. '
+        + '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; PCs, UMAP and annotations as published, rows reduced to selected columns. '
         + 'Viewer: prototype WebGL painter for <a href="https://github.com/ClaytonSmith/Pcaso">Pcaso</a>. Add <code>#dev</code> to the address for synthetic data and benchmarks.'
 };
 // =============================================================================
@@ -446,7 +457,7 @@ function computeLayout() {
   // B: grid of small panels on the left, large panel beside it, whichever gives the bigger large panel
   const sB = Math.max(300, Math.min(availH, availW * 0.56, 760)), gB = Math.min(availW - sB - 20, availH), csB = (gB - ox) / n;
   if (m >= 2 && (prevA >= sB || csB < 34)) { W = H = sideA; cs = (W - ox) / n; const s = m * cs; prev = { x: W - s, y: 0, s }; }
-  else { cs = Math.max(csB, 34); const gw = ox + cs * n;
+  else { cs = Math.min(Math.max(csB, 34), n === 1 ? 110 : Infinity); const gw = ox + cs * n;
     W = gw + 20 + sB; H = Math.max(cs * n + ob, sB); prev = { x: gw + 20, y: 0, s: sB }; }
   const pad = { l: 46, b: 38, t: 8, r: 10 };
   prev.inner = { x: prev.x + pad.l, y: prev.y + pad.t, w: prev.s - pad.l - pad.r, h: prev.s - pad.t - pad.b };
@@ -821,30 +832,73 @@ window.runBenchmark = runBenchmark;
 // ---------- start ----------
 detectTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { detectTheme(); if (P.ds) { rebuildColours(); buildCellImages(); render(); drawOverlay(); drawLegend(); } });
-async function loadSiteData() {
-  $('loading').style.display = 'flex'; $('loading').textContent = 'Loading data…'; setStatus('Downloading and parsing in the background…');
+async function fetchView(v) {
+  const urls = [].concat(v.dataUrl); let res = null, lastErr = null; const t0 = performance.now();
+  for (const u of urls) { try { res = await parseCSVInWorker(u); break; } catch (e) { lastErr = e; if (!/HTTP 404/.test(e.message)) break; } }
+  if (!res) throw lastErr;
+  const tw = performance.now() - t0, tb = performance.now();
+  const ds = datasetFromColumns(res);
+  if (v.axisPrefix) ds.axes.forEach((a, i) => (a.name = v.axisPrefix + (i + 1)));
+  v.ds = ds; v.timings = { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb };
+}
+let currentView = null, viewBusy = false;
+async function showView(id) {
+  const v = SITE.views.find(x => x.id === id) || SITE.views[0];
+  if (viewBusy || v === currentView) return;
+  viewBusy = true;
+  // remember what to carry over: colour column, and the selection by cell ID
+  const prev = currentView && P.ds ? { ds: P.ds, mask: P.mask.slice(), sel: P.selCount, colour: P.ds.meta[P.colourBy] && P.ds.meta[P.colourBy].name } : null;
+  $('loading').style.display = 'flex'; $('loading').textContent = `Loading ${v.label}…`;
+  setStatus('Downloading and parsing in the background…');
   try {
-    const urls = [].concat(SITE.dataUrl); let res = null, lastErr = null; const t0 = performance.now();
-    for (const u of urls) { try { res = await parseCSVInWorker(u); break; } catch (e) { lastErr = e; if (!/HTTP 404/.test(e.message)) break; } }
-    if (!res) throw lastErr;
-    const tw = performance.now() - t0;
-    const tb = performance.now(); const ds = datasetFromColumns(res);
-    P.unit = SITE.unit;
-    load(ds, { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb });
+    if (!v.ds) await fetchView(v);
   } catch (err) {
-    $('loading').innerHTML = '';
-    const msg = document.createElement('div'); msg.style.maxWidth = '440px'; msg.style.textAlign = 'center';
-    msg.textContent = `Could not load the data file (${err.message}). Put ts_blood.csv in the repository (see README), or load a CSV with the button above.`;
-    $('loading').appendChild(msg); setStatus('');
+    viewBusy = false;
+    const msg = `Could not load the ${v.label} data (${err.message}). Add ${[].concat(v.dataUrl)[1]} to the repository (see README).`;
+    if (P.ds) { $('loading').style.display = 'none'; setStatus(msg); history.replaceState(null, '', currentView ? '#' + currentView.id : location.pathname); }
+    else { $('loading').textContent = msg; setStatus(''); }
+    return;
   }
+  currentView = v; P.unit = SITE.unit;
+  load(v.ds, v.timings);
+  $('sitetitle').textContent = v.title; document.title = v.title;
+  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v.id)));
+  if (prev) {
+    const ci = v.ds.meta.findIndex(m => m.name === prev.colour);
+    if (ci >= 0) { P.colourBy = ci; rebuildColours(); }
+    if (prev.sel < prev.ds.n) {
+      const index = new Map(); for (let i = 0; i < v.ds.n; i++) index.set(v.ds.id(i), i);
+      const next = new Uint8Array(v.ds.n);
+      for (let j = 0; j < prev.ds.n; j++) if (prev.mask[j]) { const i = index.get(prev.ds.id(j)); if (i !== undefined) next[i] = 1; }
+      const n = setMask(i => next[i]);
+      $('search_results').textContent = `${n.toLocaleString('en-GB')} selected, carried over from the previous view`;
+    }
+    afterSelection(); drawLegend();
+  }
+  if (location.hash !== '#' + v.id) history.replaceState(null, '', '#' + v.id);
+  viewBusy = false;
+}
+function buildViewSwitch() {
+  const box = $('views');
+  for (const v of SITE.views) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = v.label; b.dataset.view = v.id;
+    b.setAttribute('aria-pressed', 'false'); b.onclick = () => showView(v.id); box.appendChild(b);
+  }
+  if (SITE.views.length < 2) box.style.display = 'none';
 }
 const devMode = () => location.hash === '#dev';
 function applyMode() { document.body.classList.toggle('devmode', devMode()); }
-$('sitetitle').textContent = SITE.title;
 $('credit').innerHTML = SITE.credit;
+buildViewSwitch();
 applyMode();
-window.addEventListener('hashchange', () => { applyMode(); if (devMode() && !P.ds) regenerate(); });
-try { gl = new GLPoints(glC); devMode() ? regenerate() : loadSiteData(); }
+const hashView = () => SITE.views.find(v => '#' + v.id === location.hash);
+window.addEventListener('hashchange', () => {
+  applyMode();
+  if (devMode()) { if (!P.ds || currentView) { currentView = null; regenerate(); } }
+  else if (hashView()) showView(hashView().id);
+  else if (!currentView) showView(SITE.views[0].id);
+});
+try { gl = new GLPoints(glC); devMode() ? regenerate() : showView((hashView() || SITE.views[0]).id); }
 catch (err) { $('loading').textContent = 'This viewer needs WebGL: ' + err.message; }
 </script>
 </body>
