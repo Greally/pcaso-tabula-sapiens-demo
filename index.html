@@ -1,64 +1,184 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tabula Sapiens blood · Pcaso WebGL viewer</title>
+<title>Pcaso · Tabula Sapiens blood</title>
+<meta name="description" content="Data-driven painting service for viewing higher-dimensional datasets as datascapes.">
+<meta name="application-name" content="Pcaso">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="vendor/font-awesome/css/font-awesome.min.css">
+<script src="regl.min.js"></script>
 <style>
 .viz-root {
   color-scheme: light;
   --surface-1: #ffffff;
-  --surface-2: #f6f6f4;
-  --border: #dcdcd8;
-  --text-primary: #191919;
-  --text-secondary: #666666;
-  --accent: #257de0;
+  --surface-2: #eeeeee;
+  --page: #f8f8f8;
+  --border: #cccccc;
+  --text-primary: #2f2f2f;
+  --text-secondary: #787878;
+  --accent: #1f75d6;
+  --accent-dark: #2980b9;
+  --nav: #757575;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root {
     color-scheme: dark;
     --surface-1: #191919; --surface-2: #222222; --border: #3a3a3a;
-    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced; --accent-dark: #338ced; --page: #141414; --nav: #2a2a2a;
   }
 }
 :root[data-theme="dark"] .viz-root {
   color-scheme: dark;
   --surface-1: #191919; --surface-2: #222222; --border: #3a3a3a;
-  --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced; --accent-dark: #338ced; --page: #141414; --nav: #2a2a2a;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body.viz-root { background: var(--surface-1); color: var(--text-primary);
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
-  padding: 10px 16px; border-bottom: 1px solid var(--border); }
-header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
-header label { color: var(--text-secondary); display: inline-flex; gap: 6px; align-items: center; }
+body.viz-root { background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 'Lato', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+/* ---- Pcaso identity: top nav bar ---- */
+header { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+  padding: .5em .8em .5em 2em; background: var(--nav); color: #ecf0f1; }
+.wordmark { font-size: 22px; font-weight: 300; letter-spacing: .01em; color: #ffffff; text-decoration: none; margin-right: 6px; }
+.wordmark:after { content: "so"; color: #c9c9c9; }
+.navlinks { display: flex; flex: 1 1 auto; justify-content: space-evenly; align-items: center; gap: 14px; }
+.navlinks a { color: #ecf0f1; text-decoration: none; font-size: 15px; }
+.navlinks a:hover { color: #ffffff; }
+.navlinks a .fa { margin-right: 4px; }
+/* transient toast — fixed so it never reflows the nav bar */
+.sharemsg { position: fixed; top: 52px; right: 18px; z-index: 30; pointer-events: none;
+  background: var(--nav); color: #ecf0f1; font-size: 12px; padding: 4px 10px; border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); opacity: 0; transition: opacity .2s; }
+.sharemsg.show { opacity: 1; }
+.navsep { flex: 0 0 0; }
+header label { color: #ecf0f1; display: inline-flex; gap: 6px; align-items: center; }
+header select, header input[type=text] { background: #ffffff; color: var(--text-primary); }
 select, input[type=text], button, input[type=file] { font: inherit; color: inherit; }
 select, input[type=text] { background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
 button { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent-dark);
+  background-image: linear-gradient(to bottom, #2f8de8, #1f75d6); color: #fff; }
+button.primary:hover { background-image: linear-gradient(to bottom, #3a97ef, #2980b9); }
+header button { background: #ffffff; }
+/* snapshot + theme toggle + download: bare icons on the nav bar (non-skeuomorphic) */
+#snapshot, #themebtn, #download { background: none; border: 0; padding: 4px; color: #ecf0f1; cursor: pointer; opacity: .85; line-height: 0; }
+#snapshot, #download { font-size: 16px; }
+#snapshot:hover, #themebtn:hover, #download:hover { opacity: 1; color: #ffffff; }
+#themebtn svg { display: block; }
+:root[data-theme="dark"] #themebtn .theme-icon-moon { display: none; }
+:root:not([data-theme="dark"]) #themebtn .theme-icon-sun { display: none; }
 button:disabled { opacity: .5; cursor: default; }
 #app { display: flex; gap: 16px; padding: 14px 16px; align-items: flex-start; flex-wrap: wrap; }
 #plot { position: relative; flex: none; min-width: min(640px, 100%); min-height: 420px; }
 #plot canvas { position: absolute; left: 0; top: 0; }
-#panel { flex: 1 1 280px; min-width: 260px; max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#splom { transition: opacity .42s ease; }
+body.zoomed #splom, body.morphing #splom { opacity: 0; }
+body.zoom-animating #gl { transition: left .42s ease, top .42s ease, width .42s ease, height .42s ease; }
+/* box / hand / zoom: flat, frameless icons on the top line just above the main view box */
+#plottools { position: absolute; z-index: 3; display: flex; gap: 12px; }
+#plottools button { background: none; border: 0; padding: 2px; cursor: pointer; color: var(--text-secondary); opacity: .7; font-size: 15px; line-height: 1; }
+#plottools button.on { color: var(--accent-dark); opacity: 1; }
+#plottools button:hover { opacity: 1; color: var(--accent-dark); }
+/* view-choice controls: plain words that bold when active */
+.viewswitch { display: inline-flex; flex-wrap: wrap; gap: 14px; align-items: baseline; }
+.viewswitch .vlabel { color: var(--text-secondary); text-transform: uppercase; font-size: 11px; letter-spacing: .05em; }
+.viewswitch a { color: var(--text-secondary); cursor: pointer; text-decoration: none; font-size: 14px; }
+.viewswitch a:hover { color: var(--text-primary); }
+.viewswitch a.on { color: var(--text-primary); font-weight: 700; }
+.viewswitch a.ready:not(.on) { color: var(--text-primary); opacity: .85; }
+#fit, #cluster { flex-wrap: wrap; white-space: nowrap; gap: 12px; }
+#cluster { gap: 9px; }
+#fit .fitopt, #cluster .fitopt { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
+#fit .fitopt input, #cluster .fitopt input { margin: 0; }
+#panel { flex: 1 1 320px; min-width: 260px; max-width: 620px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#searchform { max-width: 420px; }
+/* color-by: field chooser on the left, the chosen field's values to its right (uses the wide desktop right margin) */
+.colorby-wrap { display: grid; grid-template-columns: minmax(96px, max-content) minmax(0, 1fr); gap: 8px 18px; align-items: start; }
+.colorby-wrap #legend { max-height: 66vh; }
 .card { min-width: 0; }
-.colour-by a { display: inline-block; overflow-wrap: anywhere; }
-.legend-item span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
-.card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-1); }
-.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 0 0 6px; font-weight: 600; }
-#hover { min-height: 92px; font-variant-numeric: tabular-nums; }
+.colour-by { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 5px; }
+.colour-by a { display: block; overflow-wrap: break-word; }
+.card { padding: 2px 0 8px; background: transparent; }   /* flat, non-skeuomorphic: no boxes */
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); margin: 0 0 6px; font-weight: 700; }
+/* byline under the nav, echoing the original datascape title (one compact line) */
+#byline { padding: 10px 2em 2px; }
+#byline .dtitle { font-size: 20px; font-weight: 300; color: var(--text-primary); }
+#byline .dby { color: var(--text-secondary); font-size: 20px; font-weight: 300; margin-left: 6px; }
+#byline .dby a { color: var(--accent-dark); text-decoration: none; }
+#byline #status { color: var(--text-secondary); font-size: 13px; margin-left: 10px; }
+.card .dcaption { color: var(--text-secondary); font-size: 12px; line-height: 1.45; margin-top: 7px; }
+#fitstats, #clusterstats { margin-top: 4px; min-height: 2.9em; line-height: 1.45;
+  font-variant-numeric: tabular-nums; }   /* reserved so stats never reflow the panel */
+#app { padding-top: 10px; }
+
+/* Gallery */
+#gallerydlg { max-width: 960px; width: 92vw; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-1); color: var(--text-primary); }
+#gallerydlg::backdrop { background: rgba(0,0,0,.45); }
+.gallery-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.gallery-head strong { font-size: 20px; font-weight: 300; }
+.gallery-head .sub { color: var(--text-secondary); font-style: italic; }
+#gallerygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.gcard { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer;
+  background: var(--surface-1); display: flex; flex-direction: column; text-align: left; }
+.gcard:hover { border-color: var(--accent); box-shadow: 0 1px 6px rgba(31,117,214,.18); }
+.gthumb { aspect-ratio: 1 / 1; background: linear-gradient(135deg, #e9eef6, #dfe6f2);
+  background-size: contain; background-repeat: no-repeat; background-position: center; border-bottom: 1px solid var(--border); }
+:root[data-theme="dark"] .gthumb { background: linear-gradient(135deg, #23262c, #1b1e24); }
+.gcard .gbody { padding: 9px 11px; }
+.gcard .gtitle { font-weight: 600; font-size: 14px; }
+.gcard .gby { color: var(--text-secondary); font-size: 12px; margin-top: 1px; }
+.gcard .gcaption { color: var(--text-secondary); font-size: 12px; margin-top: 5px; line-height: 1.4; }
+.gcard .gbadge { display: inline-block; font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--accent-dark); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-top: 7px; }
+/* reserve a fixed block for hovered-point info so hovering never shifts the panel; overflow folds behind a clickable ⋯ */
+#hover { height: 158px; overflow: hidden; position: relative; font-variant-numeric: tabular-nums; }
+#hover.expanded { height: auto; }
 #hover .k { color: var(--text-secondary); }
-.legend-item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; cursor: pointer; user-select: none; }
+#hover .hovermore { position: absolute; left: 0; right: 0; bottom: 0; border: 0; cursor: pointer;
+  color: var(--accent-dark); background: linear-gradient(to bottom, transparent, var(--page) 72%); padding: 16px 0 2px; font-size: 14px; text-align: center; }
+#hover.expanded .hovermore { position: static; background: none; padding: 4px 0 0; }
+/* Sidebar is ~300px: a 124px minmax was wrapping even a 9-value color-by into 2 columns.
+   Stay a single scrolling column in this panel. Multi-column only if the container is wide
+   enough for a second ~280px track (does not happen at current panel width). */
+#legend { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 1px; max-height: 60vh; overflow-y: auto; }
+#legend.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1px 10px; align-content: start; }
+#legend.cols > #ramp, #legend.cols > .ramp-labels, #legend.cols > .hint { grid-column: 1 / -1; }
+.legend-item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; cursor: pointer; user-select: none; min-width: 0; }
+.legend-item span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend-item:hover { background: var(--surface-2); }
 .legend-item.off { opacity: .4; }
 .legend-item .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.legend-item .sw.editable { cursor: pointer; }
+.legend-item .sw.editable:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
 .legend-item .n { margin-left: auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.colour-by a { color: var(--text-secondary); cursor: pointer; margin-right: 10px; text-decoration: none; }
-.colour-by a.on { color: var(--text-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+/* new-datascape column configuration */
+#configcols { display: flex; flex-direction: column; max-height: 54vh; overflow-y: auto; }
+.cfg-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto auto; gap: 10px; align-items: center; padding: 4px 2px; border-bottom: 1px solid var(--border); }
+.cfg-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfg-info { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.cfg-cat { color: var(--text-secondary); font-size: 12px; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.cfg-cat.hidden { visibility: hidden; }
+.colour-by a { color: var(--text-secondary); cursor: pointer; text-decoration: none; }
+.colour-by a.on { color: var(--text-primary); font-weight: 700; }
 #ramp { height: 10px; border-radius: 5px; margin: 6px 0 2px; }
 .ramp-labels { display: flex; justify-content: space-between; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* numeric color-by range filter: drag the two handles to bound the selected value range */
+.rampbox { position: relative; height: 20px; margin: 8px 0 2px; }
+.rampbox .ramp { position: absolute; left: 0; right: 0; top: 6px; height: 9px; border-radius: 5px; }
+.rampbox .ramp-sel { position: absolute; top: 4px; height: 13px; border: 2px solid var(--accent-dark); border-radius: 5px; box-sizing: border-box; pointer-events: none; }
+.rampbox .ramp-h { position: absolute; top: 0; width: 16px; height: 20px; margin-left: -8px; cursor: ew-resize; touch-action: none; }
+.rampbox .ramp-h::after { content: ''; position: absolute; left: 6px; top: 0; width: 4px; height: 20px; background: var(--surface-1); border: 2px solid var(--accent-dark); border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.rampreset { cursor: pointer; margin-top: 3px; }
+#search_results { min-height: 1.5em; }   /* reserve a full line so selecting/clearing doesn't shift the panel */
+.infolink { cursor: pointer; color: var(--text-secondary); }
+.infolink.on { color: var(--text-primary); }
+.infolink.disabled { opacity: .4; cursor: default; pointer-events: none; }
 #status { color: var(--text-secondary); }
 table.bench { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table.bench td { padding: 2px 0; border-bottom: 1px solid var(--border); }
@@ -77,8 +197,15 @@ footer a { color: inherit; }
 </head>
 <body class="viz-root">
 <header>
-  <h1 id="sitetitle">Pcaso · WebGL painter prototype</h1>
-  <span id="views" class="views" role="group" aria-label="View"></span>
+  <a href="." class="wordmark" title="Pcaso home">Pca</a>
+  <span class="navlinks">
+    <a href="#about" id="aboutlink">About</a>
+    <a href="#gallery" id="gallerylink">Gallery</a>
+    <a href="#paint" id="paintlink" title="Paint a new datascape from a CSV"><i class="fa fa-paint-brush"></i> Paint</a>
+    <a href="#save" id="savelink" title="Save this datascape's current settings (selection, zoom, colour…) to your gallery"><i class="fa fa-bookmark-o"></i> Save</a>
+    <a href="#share" id="sharelink" title="Share this datascape"><i class="fa fa-share-alt"></i> Share</a>
+  </span>
+  <span class="navsep"></span>
   <span class="dev" style="display:contents">
   <label>Rows <select id="rows">
     <option value="10000">10,000</option><option value="100000">100,000</option>
@@ -89,30 +216,61 @@ footer a { color: inherit; }
   </select></label>
   <button id="regen">Generate synthetic data</button>
   </span>
-  <label>Load your own CSV <input type="file" id="csv" accept=".csv,.tsv,.txt,.gz"></label>
-  <button id="snapshot">Save snapshot</button>
+  <input type="file" id="csv" accept=".csv,.tsv,.txt,.gz" style="display:none">
+  <span id="sharemsg" class="sharemsg"></span>
+  <button id="themebtn" class="theme-toggle-btn" title="Toggle light / dark" aria-label="Toggle light / dark">
+    <svg class="theme-icon-moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12.5 11.1A6.2 6.2 0 0 1 5.6 3.4 6.4 6.4 0 1 0 12.5 11.1z"/></svg>
+    <svg class="theme-icon-sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="2.8" fill="currentColor"/><g stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M8 1.4v2M8 12.6v2M1.4 8h2M12.6 8h2M3.1 3.1l1.4 1.4M11.5 11.5l1.4 1.4M3.1 12.9l1.4-1.4M11.5 4.5l1.4-1.4"/></g></svg>
+  </button>
+  <button id="download" title="Download this datascape's data (.tsv / .csv)" aria-label="Download data"><i class="fa fa-download"></i></button>
+  <button id="snapshot" title="Save a snapshot of this datascape" aria-label="Save snapshot"><i class="fa fa-camera"></i></button>
   <button id="bench" class="primary dev">Run benchmark</button>
-  <span id="status"></span>
 </header>
+<div id="byline">
+  <span class="dtitle" id="sitetitle">Pcaso</span>
+  <span class="dby" id="siteby"></span>
+  <span id="status"></span>
+</div>
 <div id="app">
   <div id="plot">
     <canvas id="splom"></canvas>
     <canvas id="gl"></canvas>
     <canvas id="overlay"></canvas>
+    <div id="plottools" role="group" aria-label="Plot tools">
+      <button id="tool-twist" class="on" title="Twist — drag to rotate the view toward other dimensions (as in the small panels)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12V3"/><path d="M4 12h9"/><path d="M4 12l6.4-6.4"/></g></svg></button>
+      <button id="tool-select" title="Box-select — drag to brush-select"><i class="fa fa-object-group"></i></button>
+      <button id="tool-pan" title="Grab — drag to pan the view"><i class="fa fa-hand-paper-o"></i></button>
+      <button id="zoombtn" title="Zoom the main view to fill (fade the small panels)"><i class="fa fa-expand"></i></button>
+    </div>
     <div id="loading">Painting data…</div>
   </div>
   <div id="panel">
-    <div class="card"><h2>Last hovered point</h2><div id="hover"><span class="hint">Hover over the large panel. Drag to brush-select, scroll to zoom, Shift-drag to pan, double-click to reset. Click a small panel to show it large.</span></div></div>
     <div class="card"><h2>Search</h2>
       <form id="searchform" style="display:flex;gap:6px;flex-wrap:wrap">
-        <input type="text" id="search_input" placeholder="ID or metadata value" style="flex:1 1 140px">
-        <button type="submit">Search</button>
-        <label class="hint" style="width:100%"><input type="checkbox" id="search_exact" checked> exact match only</label>
+        <input type="text" id="search_input" placeholder="search ID or value" style="flex:1 1 100%"
+          title="Press Enter to search.&#10;comma = or · && = and · */? wildcard · &quot;…&quot; exact · -… exclude&#10;Matches the point ID and any metadata value.">
+        <label class="hint" style="width:100%"><input type="checkbox" id="search_exact"> exact match only</label>
       </form>
       <div id="search_results" class="hint"></div>
     </div>
-    <div class="card"><h2>Colour by</h2><div class="colour-by" id="colourby"></div>
-      <div id="legend" style="margin-top:8px"></div></div>
+    <div class="card"><h2>Last <a id="info-hovered" class="infolink on">hovered</a> / <a id="info-clicked" class="infolink">clicked</a> point</h2><div id="hover"><span class="hint">Hover over the large panel. In box-select mode, click points to multi-select (or drag a box); ⌥-click works in any mode. ⌥-click a color-by value to add/remove it, scroll to zoom, Shift-drag (or grab mode) to pan, double-click to reset. Click a small panel to show it large.</span></div></div>
+    <div class="card">
+      <span id="views" class="viewswitch" role="group" aria-label="View"></span>
+      <div class="dcaption" id="caption"></div>
+    </div>
+    <div class="card">
+      <span id="fit" class="viewswitch" role="group" aria-label="Fit"></span>
+      <div id="fitstats" class="hint"></div>
+    </div>
+    <div class="card">
+      <span id="cluster" class="viewswitch" role="group" aria-label="Cluster"></span>
+      <div id="clusterstats" class="hint"></div>
+    </div>
+    <div class="card"><h2>Color by</h2>
+      <div class="colorby-wrap">
+        <div class="colour-by" id="colourby"></div>
+        <div id="legend"></div>
+      </div></div>
     <div class="card dev"><h2>Benchmark</h2><table class="bench" id="benchtable"><tr><td class="hint" colspan="2">Click “Run benchmark”.</td></tr></table></div>
   </div>
 </div>
@@ -122,6 +280,65 @@ footer a { color: inherit; }
   <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><strong>Snapshot</strong><a id="snapdl" download="datascape.png" style="color:var(--accent)">Download PNG</a><span class="hint">or right-click the image to save it</span><button id="snapclose" style="margin-left:auto">Close</button></div>
   <img id="snapimg" alt="Snapshot of the datascape" style="max-width:88vw;max-height:78vh;display:block">
 </dialog>
+
+<dialog id="aboutdlg" style="max-width:640px;max-height:82vh;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);color:var(--text-primary);line-height:1.55">
+  <div style="display:flex;gap:10px;align-items:baseline;margin-bottom:10px;position:sticky;top:0;background:var(--surface-1);padding:2px 0 8px;border-bottom:1px solid var(--border)">
+    <strong style="font-size:19px;font-weight:300">In Pca<span style="color:var(--text-secondary)">so</span>, share and fluidly explore data in many dimensions.</strong>
+    <button id="aboutclose" style="margin-left:auto">Close</button>
+  </div>
+
+  <h4 style="color:var(--accent,#3182bd);margin:1em 0 .3em">Why Pca<span style="color:var(--text-secondary)">so</span> beats paper</h4>
+  <p>We people see, and think, in too few dimensions to easily understand complex data with many variables.</p>
+  <p>Conventionally, we&rsquo;ve frozen such <a href="https://en.wikipedia.org/wiki/Point_cloud" target="_blank" rel="noopener">point cloud</a> data flat, to view as dots scattered in the plane of a page or screen, perhaps varying by color or size to say a bit more. This convention can help spotlight one pattern&hellip;only to hide those lurking in other dimensions. And while adding plots to see other angles or metadata can help a bit, <i>in the end, static plots can&rsquo;t readily show which dots in one view of a point cloud correspond to which in another &ndash; a key question in probing complex data.</i></p>
+  <p>To help understand many kinds of such data, in genomics and other fields, we built the <i>Point cloud analysis stereopticon</i> (Pca<span style="color:var(--text-secondary)">so</span>), an easy way to collaboratively explore planar views (e.g., <a href="https://en.wikipedia.org/wiki/Principal_component_analysis" target="_blank" rel="noopener">PCA</a>, <a href="https://en.wikipedia.org/wiki/Multidimensional_scaling" target="_blank" rel="noopener">MDS</a>, comparative abundance, &amp;c.) of data with many variables.</p>
+  <p>Crucially, Pca<span style="color:var(--text-secondary)">so</span> transcends key limitations of static plots, letting you</p>
+  <ul style="margin:.2em 0 1em;padding-left:1.4em">
+    <li>informatively explore data in a responsive, shareable data painting</li>
+    <li>smoothly switch views of the data, <i>to track how each point shifts relative to others, among potentially many dimensions</i></li>
+    <li>instantly recolor, highlight, and see more about points by clicking listed metadata, hovering or clicking on points, or text-searching all metadata</li>
+    <li>smoothly zoom, to see patterns big and small</li>
+    <li>caption a painting to explain details, invite contact, &amp;c.</li>
+  </ul>
+
+  <h4 style="color:var(--accent,#3182bd);margin:1em 0 .3em">What&rsquo;s in a name?</h4>
+  <p>Doesn&rsquo;t a stereopticon show 3d images? That&rsquo;s a <a href="https://en.wikipedia.org/wiki/Stereoscope" target="_blank" rel="noopener">stereoscope</a> ;-) In steampunk days, <a href="https://en.wikipedia.org/wiki/Stereopticon" target="_blank" rel="noopener">stereopticons</a> just let people switch from one slide to another. We were also inspired by cubists (like <a href="https://en.wikipedia.org/wiki/Pablo_Picasso" target="_blank" rel="noopener">Picasso</a>, of course) who splintered complex real-world shapes into many-planar views, to convey them more deeply.</p>
+
+  <h4 style="color:var(--accent,#3182bd);margin:1em 0 .3em">Team</h4>
+  <p>Pca<span style="color:var(--text-secondary)">so</span> reflects the joint hard work of <a href="https://twitter.com/GenomeNathan" target="_blank" rel="noopener">Nathan Pearson</a>, <a href="https://twitter.com/RobAboukhalil" target="_blank" rel="noopener">Robert Aboukhalil</a>, <a href="https://twitter.com/MariaNattestad" target="_blank" rel="noopener">Maria Nattestad</a>, <a href="https://www.linkedin.com/in/carmeldudley" target="_blank" rel="noopener">Carmel Dudley</a>, and <a href="https://twitter.com/EpgntxEinstein" target="_blank" rel="noopener">John Greally</a>.</p>
+
+  <p id="aboutcredit" class="hint"></p>
+</dialog>
+
+<dialog id="gallerydlg">
+  <div class="gallery-head">
+    <strong>Gallery</strong>
+    <span class="sub">Paint, share, and explore datascapes.</span>
+    <button id="galleryclose" style="margin-left:auto">Close</button>
+  </div>
+  <div id="gallerygrid"></div>
+  <div id="savedhead" class="gallery-head" style="margin-top:20px;display:none"><strong>Saved views</strong><span class="sub">your saved settings — selection, zoom, colour, fit</span></div>
+  <div id="savedgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px"></div>
+</dialog>
+
+<dialog id="paintdlg" style="max-width:440px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);color:var(--text-primary);line-height:1.5">
+  <div style="display:flex;gap:10px;align-items:baseline;margin-bottom:8px">
+    <strong style="font-size:18px;font-weight:300"><i class="fa fa-paint-brush"></i> Paint a datascape</strong>
+    <button id="paintclose" style="margin-left:auto">Close</button>
+  </div>
+  <p>Choose a <strong>.csv</strong> or <strong>.tsv</strong> to paint a new datascape. Numeric columns become axes, a column of unique IDs labels the points, and the rest become metadata you can color by.</p>
+  <p><button id="paintchoose" class="primary"><i class="fa fa-folder-open"></i> Choose .csv or .tsv…</button></p>
+</dialog>
+
+<dialog id="configdlg" style="max-width:580px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);color:var(--text-primary);line-height:1.5">
+  <div style="display:flex;gap:10px;align-items:baseline;margin-bottom:6px">
+    <strong style="font-size:18px;font-weight:300">Configure datascape</strong>
+    <span id="configfile" class="hint"></span>
+    <button id="configclose" style="margin-left:auto">Cancel</button>
+  </div>
+  <p class="hint" style="margin:.2em 0 .8em">Choose how each column is used: numeric columns can be plot <b>axes</b> (2–12); one column of unique values is the <b>ID</b> that labels each point; the rest become <b>metadata</b> you can color and search by. Text fields with more than 200 distinct values are ignored by default; numeric metadata can be treated as categories.</p>
+  <div id="configcols"></div>
+  <p style="margin-top:12px;display:flex;gap:10px;align-items:center"><button id="configpaint" class="primary"><i class="fa fa-paint-brush"></i> Paint datascape</button><span id="configwarn" class="hint"></span></p>
+</dialog>
 <script>
 'use strict';
 // =============================================================================
@@ -130,12 +347,11 @@ footer a { color: inherit; }
 const SITE = {
   // Each view is one CSV of the same cells; the first file found in its list is used.
   views: [
-    { id: 'pcs', label: 'PCs 1–8', title: 'Tabula Sapiens · blood · first 8 PCs',
-      dataUrl: ['data/ts_blood.csv', 'ts_blood.csv', 'data/ts_blood.csv.gz', 'ts_blood.csv.gz'] },
-    { id: 'umap', label: 'UMAP', title: 'Tabula Sapiens · blood · UMAP (scVI, blood only)', axisPrefix: 'UMAP',
-      dataUrl: ['data/ts_blood_umap.csv', 'ts_blood_umap.csv', 'data/ts_blood_umap.csv.gz', 'ts_blood_umap.csv.gz'] }
+    { id: 'pcs', label: 'Blood cells', title: 'Tabula Sapiens · blood · 8 PCs + UMAP',
+      dataUrl: ['data/ts_blood.csv', 'ts_blood.csv', 'data/ts_blood.csv.gz', 'ts_blood.csv.gz'] }
   ],
   unit: 'cells',
+  by: 'the <a href="https://tabula-sapiens.sf.czbiohub.org/">Tabula Sapiens Consortium</a>',
   categorical: /leiden|louvain|cluster/i,      // numeric columns to treat as categories
   credit: 'Data: <a href="https://cellxgene.cziscience.com/collections/e5f58829-1a66-40b5-a624-9046778e74f5">Tabula Sapiens</a> '
         + '(The Tabula Sapiens Consortium, <i>Science</i> 376, eabl4896, 2022), distributed by CZ CELLxGENE Discover under '
@@ -152,14 +368,24 @@ const SITE = {
 
 // ---------- palette (validated reference palette, fixed slot order) ----------
 const PALETTE = {
-  light: { cat: ['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'],
+  light: { cat: ['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647',
+                 '#00a0c0','#b5651d','#9b3fc4','#7cb342','#d6336c','#0b7285','#e8590c','#5c7cfa','#6d4c41','#2b8a3e','#b08900','#845ef7'],
            other: '#8a8a8a', off: '#cfcfcf', ink: '#191919', ink2: '#666666', grid: '#e6e6e3', surface: '#ffffff',
+           fit: '#c41e3a',
            seq: ['#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be','#1757ac','#0f4a96','#0e3d7e'] },
-  dark:  { cat: ['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'],
+  dark:  { cat: ['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263',
+                 '#22b8cf','#d98b4a','#c05cde','#94d454','#f06595','#3bc9db','#ff922b','#91a7ff','#a1887f','#51cf66','#d4b106','#9775fa'],
            other: '#8a8a8a', off: '#4a4a4a', ink: '#efefef', ink2: '#9c9c9c', grid: '#2e2e2e', surface: '#191919',
+           fit: '#ff5ca8',
            seq: ['#cce3fd','#b6d5f8','#9dc8f7','#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be'] }
 };
-const MAX_CAT = 8;          // beyond 8 categories, the tail folds into "Other"
+const MAX_CAT = 20;         // palette length; later categories reuse these hues in order
+const MAX_AXES = 12;        // plot axes allowed by default
+const MAX_META_CARD = 200;  // ignore putative metadata fields with more distinct values than this
+// Cache-Storage bucket for fetched datascape bytes. Bump the suffix whenever bundled
+// data is corrected, so the viewer re-fetches instead of replaying stale cached bytes.
+const SCAPE_CACHE = 'pcaso-scape-data-v4';
+if (typeof caches !== 'undefined') caches.keys().then(ks => ks.forEach(k => { if (/^pcaso-scape-data-/.test(k) && k !== SCAPE_CACHE) caches.delete(k); })).catch(() => {});
 let theme = PALETTE.light;
 function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function detectTheme() {
@@ -216,18 +442,27 @@ function numColumn(name, values) { return { name, type: 'num', values }; }
 function finishDataset(ds) {
   for (const a of ds.axes) {
     let lo = Infinity, hi = -Infinity; const v = a.values;
-    for (let i = 0; i < v.length; i++) { const x = v[i]; if (x < lo) lo = x; if (x > hi) hi = x; }
-    const p = (hi - lo || 1) * 0.10; a.min = lo - p; a.max = hi + p;
+    for (let i = 0; i < v.length; i++) { const x = v[i]; if (x === x) { if (x < lo) lo = x; if (x > hi) hi = x; } }
+    if (lo === Infinity) { lo = 0; hi = 1; }
+    if (/longitude/i.test(a.name)) { a.min = -180; a.max = 180; }        // geographic axes: fixed world extent, no padding
+    else if (/latitude/i.test(a.name)) { a.min = -90; a.max = 90; }
+    else if (/^pos(ition)?$/i.test(a.name)) { a.min = lo; a.max = hi; }  // chromosome coordinate: edge to edge
+    else { const p = (hi - lo || 1) * 0.10; a.min = lo - p; a.max = hi + p; }
   }
+  // every plot axis is also a colour-by option (numeric gradient); flagged so it's not duplicated in hover/snapshot
+  ds.meta = ds.meta.concat(ds.axes.map(a => {
+    const m = numColumn(/^pos$/i.test(a.name) ? 'position' : a.name, a.values);
+    m._axis = true; return m;
+  }));
   for (const m of ds.meta) {
     if (m.type === 'cat') {
       const counts = new Uint32Array(m.labels.length);
       for (let i = 0; i < m.codes.length; i++) counts[m.codes[i]]++;
       m.counts = counts;
-      // colour slots by frequency, fixed per entity; "Unknown"/empty never gets a hue
+      // colour slots by frequency, cycling the palette; "Unknown"/empty stays gray
       const order = [...counts.keys()].filter(c => !/^(unknown|na|n\/a|)$/i.test(m.labels[c])).sort((a, b) => counts[b] - counts[a]);
       m.slot = new Int16Array(m.labels.length).fill(-1);
-      order.slice(0, MAX_CAT).forEach((c, s) => (m.slot[c] = s));
+      order.forEach((c, s) => (m.slot[c] = s % MAX_CAT));
       m.lower = m.labels.map(s => String(s).toLowerCase());
     } else {
       let lo = Infinity, hi = -Infinity; const v = m.values;
@@ -235,65 +470,143 @@ function finishDataset(ds) {
       m.min = lo; m.max = hi;
     }
   }
+  // Retained-RAM estimate (bytes): axis arrays once, plus real metadata columns
+  // (codes + label strings). _axis meta reference the axis Float32Arrays, so they
+  // are not counted again. Drives the adaptive parsed-dataset budget (pruneParsed).
+  let bytes = 0;
+  for (const a of ds.axes) bytes += a.values.byteLength;
+  for (const m of ds.meta) {
+    if (m._axis) continue;
+    if (m.codes) bytes += m.codes.byteLength;
+    if (m.values) bytes += m.values.byteLength;
+    if (m.labels) for (const s of m.labels) bytes += (s ? s.length * 2 : 0) + 16;
+  }
+  ds.bytes = bytes;
   return ds;
 }
 
-// ---------- CSV path: parse in a Web Worker straight into columns ----------
-const workerSrc = `
-self.onmessage = async (e) => {
+// ---------- CSV path: parse straight into typed-array columns ----------
+// Shared by the Web Worker and a main-thread fallback, so painting a CSV works even where
+// blob-URL workers are blocked (e.g. Safari opened from a file:// URL).
+async function parseCSVCore(data) {
   const t0 = performance.now();
   let text;
-  try {
-    if (e.data.url) {
-      const res = await fetch(e.data.url);
-      if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + e.data.url);
-      let stream = res.body;
-      if (/\.gz$/i.test(e.data.url)) stream = stream.pipeThrough(new DecompressionStream('gzip'));
-      text = await new Response(stream).text();
-    } else if (/\.gz$/i.test(e.data.file.name)) {
-      text = await new Response(e.data.file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    } else text = await e.data.file.text();
-  } catch (err) { self.postMessage({ error: String(err.message || err) }); return; }
+  if (data.url) {
+    let res;
+    try {
+      const cache = await caches.open(SCAPE_CACHE);
+      res = await cache.match(data.url);
+      if (!res) {
+        res = await fetch(data.url);
+        if (res.ok) await cache.put(data.url, res.clone()).catch(() => {});
+      }
+    } catch (_) { res = await fetch(data.url); }
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + data.url);
+    const buf = await res.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    const gz = u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+    text = gz
+      ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+      : new TextDecoder().decode(buf);
+  } else if (/\.gz$/i.test(data.file.name)) {
+    text = await new Response(data.file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  } else text = await data.file.text();
   if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
   const t1 = performance.now();
-  const delim = (text.slice(0, 2000).split('\\t').length > text.slice(0, 2000).split(',').length) ? '\\t' : ',';
-  // fast line splitter with quote support
-  const rows = [];
-  let i = 0, field = '', row = [], q = false; const L = text.length;
+  const L = text.length, delimCh = (text.slice(0, 2000).split('\t').length > text.slice(0, 2000).split(',').length) ? 9 : 44;
+  const ch = i => text.charCodeAt(i);
+  const parseNum = (a, b) => {
+    if (b <= a) return NaN;
+    if (b - a === 1 && (ch(a) === 46 || ch(a) === 45)) return NaN;
+    let p = a, sign = 1, v = 0, frac = 0, fdiv = 1, seen = 0, dot = 0;
+    if (ch(p) === 45) { sign = -1; p++; } else if (ch(p) === 43) { p++; }
+    for (; p < b; p++) {
+      const x = ch(p);
+      if (x >= 48 && x <= 57) { seen = 1; if (!dot) v = v * 10 + (x - 48); else { fdiv *= 10; frac = frac * 10 + (x - 48); } }
+      else if (x === 46 && !dot) dot = 1;
+      else if ((x === 101 || x === 69) && seen) {           // scientific notation: e/E [sign] digits (e.g. 9.3e-05)
+        p++; let esign = 1, exp = 0, eseen = 0;
+        if (p < b && (ch(p) === 45 || ch(p) === 43)) { if (ch(p) === 45) esign = -1; p++; }
+        for (; p < b; p++) { const y = ch(p); if (y >= 48 && y <= 57) { eseen = 1; exp = exp * 10 + (y - 48); } else return NaN; }
+        return eseen ? sign * (v + frac / fdiv) * Math.pow(10, esign * exp) : NaN;
+      }
+      else return NaN;
+    }
+    return seen ? sign * (v + frac / fdiv) : NaN;
+  };
+  let i = 0, fs = 0; const header = [];
   for (; i < L; i++) {
-    const c = text[i];
-    if (q) { if (c === '"') { if (text[i+1] === '"') { field += '"'; i++; } else q = false; } else field += c; continue; }
-    if (c === '"') { q = true; continue; }
-    if (c === delim) { row.push(field); field = ''; continue; }
-    if (c === '\\n' || c === '\\r') { if (c === '\\r' && text[i+1] === '\\n') i++; row.push(field); field = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = []; continue; }
-    field += c;
+    const c = ch(i);
+    if (c === delimCh) { header.push(text.slice(fs, i)); fs = i + 1; }
+    else if (c === 10 || c === 13) { header.push(text.slice(fs, i)); if (c === 13 && ch(i + 1) === 10) i++; i++; break; }
   }
-  if (field !== '' || row.length) { row.push(field); rows.push(row); }
-  const header = rows.shift(); const n = rows.length, m = header.length;
+  const m = header.length, body = i;
+  let n = 0; for (let k = body; k < L; k++) if (ch(k) === 10) n++;
+  if (L > body && ch(L - 1) !== 10) n++;
+  const isNum = new Uint8Array(m); isNum.fill(1);
+  const end = (L > body && (ch(L - 1) === 10 || ch(L - 1) === 13)) ? L : L + 1;
+  { let col = 0, a = body;
+    for (let k = body; k < end; k++) {
+      const c = k === L ? 10 : ch(k);
+      if (c !== delimCh && c !== 10 && c !== 13) continue;
+      if (isNum[col] && k > a) {
+        const v = parseNum(a, k);
+        if (v !== v) { const len = k - a; if (!(len === 1 && (ch(a) === 46 || ch(a) === 45))) isNum[col] = 0; }
+      }
+      col++; a = k + 1;
+      if (c === 13 && k + 1 < L && ch(k + 1) === 10) { k++; a++; }
+      if (c === 10 || c === 13) col = 0;
+    }
+  }
   const cols = [];
-  for (let c = 0; c < m; c++) {
-    let numeric = true; const f = new Float32Array(n);
-    for (let r = 0; r < n; r++) { const s = rows[r][c]; const v = +s; if (s === '' || s === undefined || v !== v) { numeric = false; break; } f[r] = v; }
-    if (numeric) { cols.push({ name: header[c], type: 'num', values: f }); continue; }
-    const dict = new Map(), labels = [], codes = new Uint32Array(n);
-    for (let r = 0; r < n; r++) { const s = rows[r][c] ?? ''; let k = dict.get(s); if (k === undefined) { k = labels.length; dict.set(s, k); labels.push(s); } codes[r] = k; }
-    cols.push({ name: header[c], type: 'str', codes, labels });
+  for (let c = 0; c < m; c++) cols.push(isNum[c]
+    ? { name: header[c], type: 'num', values: new Float32Array(n) }
+    : { name: header[c], type: 'str', codes: new Uint32Array(n), labels: [], dict: new Map() });
+  { let col = 0, a = body, r = 0;
+    for (let k = body; k < end; k++) {
+      const c = k === L ? 10 : ch(k);
+      if (c !== delimCh && c !== 10 && c !== 13) continue;
+      if (r < n && col < m) {
+        const colu = cols[col];
+        if (colu.type === 'num') colu.values[r] = parseNum(a, k);
+        else { const s = text.slice(a, k); let id = colu.dict.get(s); if (id === undefined) { id = colu.labels.length; colu.dict.set(s, id); colu.labels.push(s); } colu.codes[r] = id; }
+      }
+      col++; a = k + 1;
+      if (c === 13 && k + 1 < L && ch(k + 1) === 10) { k++; a++; }
+      if (c === 10 || c === 13) { col = 0; r++; }
+    }
   }
+  for (const colu of cols) delete colu.dict;
   const t2 = performance.now();
-  const transfer = cols.map(c => (c.values || c.codes).buffer);
-  self.postMessage({ cols, n, readMs: t1 - t0, parseMs: t2 - t1 }, transfer);
+  return { cols, n, readMs: t1 - t0, parseMs: t2 - t1 };
+}
+// Run the shared parser inside a Web Worker (serialise the function into the worker blob).
+const workerSrc = `const parseCSVCore = ${parseCSVCore.toString()};
+self.onmessage = async (e) => {
+  try {
+    const out = await parseCSVCore(e.data);
+    self.postMessage(out, out.cols.map(c => (c.values || c.codes).buffer));
+  } catch (err) { self.postMessage({ error: String(err && err.message || err) }); }
 };`;
-function parseCSVInWorker(src) { // a File, or a URL string
+function parseCSVInWorker(src, signal) { // a File, or a URL string
+  const payload = typeof src === 'string' ? { url: new URL(src, location.href).href } : { file: src };
   return new Promise((resolve, reject) => {
-    const w = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
-    w.onmessage = e => { w.terminate(); e.data.error ? reject(new Error(e.data.error)) : resolve(e.data); };
-    w.onerror = e => { w.terminate(); reject(new Error(e.message || 'parser failed')); };
-    w.postMessage(typeof src === 'string' ? { url: new URL(src, location.href).href } : { file: src });
+    if (signal && signal.aborted) { reject(new DOMException('aborted', 'AbortError')); return; }
+    let w, done = false;
+    const finish = (fn, arg) => { if (done) return; done = true; try { w && w.terminate(); } catch (_) {} fn(arg); };
+    try { w = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }))); }
+    catch (_) { parseCSVCore(payload).then(resolve, reject); return; }   // workers blocked → parse on the main thread
+    if (signal) signal.addEventListener('abort', () => finish(reject, new DOMException('aborted', 'AbortError')), { once: true });
+    w.onmessage = e => { e.data.error ? finish(reject, new Error(e.data.error)) : finish(resolve, e.data); };
+    w.onerror = () => { if (done) return; try { w.terminate(); } catch (_) {} parseCSVCore(payload).then(resolve, reject); };
+    w.postMessage(payload);
   });
 }
-function datasetFromColumns({ cols, n }) {
-  // Same rules as Pcaso's settings page: numeric columns are axes (2–8), a column
-  // with all-unique strings is the ID, low-cardinality columns are metadata.
+function datasetFromColumns({ cols, n }, opts = {}) {
+  // Numeric columns are axes (up to MAX_AXES), a column of all-unique strings is the ID,
+  // the rest are metadata. A descriptor may pass axisMatch to restrict which numeric
+  // columns are plot axes (e.g. "^PC[0-9]+$" so lat/long/age stay metadata).
+  const axisRe = opts.axisMatch ? new RegExp(opts.axisMatch) : null;
   const axes = [], meta = []; let id = null, idName = null;
   for (const c of cols) {
     if (c.type === 'num' && SITE.categorical.test(c.name)) {
@@ -301,12 +614,15 @@ function datasetFromColumns({ cols, n }) {
       for (let i = 0; i < n; i++) { const s = String(c.values[i]); let k = dict.get(s); if (k === undefined) { k = labels.length; dict.set(s, k); labels.push(s); } codes[i] = k; }
       meta.push(catColumn(c.name, codes, labels));
     } else if (c.type === 'num') {
-      if (axes.length < 8) axes.push({ name: c.name, values: c.values });
-      else meta.push(numColumn(c.name, c.values));
+      if ((!axisRe || axisRe.test(c.name)) && axes.length < MAX_AXES) axes.push({ name: c.name, values: c.values });
+      else meta.push(numColumn(c.name, c.values));   // numeric but not an axis → numeric metadata (gradient colour-by)
     } else if (c.labels.length === n && !id) { id = i => c.labels[c.codes[i]]; idName = c.name; }
     else if (c.labels.length <= 5000) meta.push(catColumn(c.name, c.codes.length && c.labels.length < 65536 ? Uint16Array.from(c.codes) : c.codes, c.labels));
+    // (The > MAX_META_CARD ignore is a *default* applied only when painting a new CSV — see openConfig — not to curated datascapes.)
   }
   if (axes.length < 2) throw new Error('Need at least two numeric columns');
+  const pi = axes.findIndex(a => /^pos(ition)?$/i.test(a.name));
+  if (pi > 0) axes.unshift(axes.splice(pi, 1)[0]);   // genomic position is the horizontal axis
   return finishDataset({ n, axes, meta, idName: idName || 'Row', id: id || (i => String(i + 1)) });
 }
 
@@ -315,16 +631,37 @@ const VS = `
 precision highp float;
 attribute float ax, ay, fx, fy, cval, sel;
 uniform vec4 dom, fdom;     // current / previous view domain (x0,x1,y0,y1)
-uniform float t, pass, ptSize, colourMode;
-uniform vec3 pal[10];
+uniform float pass, ptSize, colourMode, twistMode;
+uniform vec2 tvec;          // per-axis interpolation (x,y) for transitions / twist
+uniform vec3 pal[20];
 uniform vec3 seq[10];
 uniform vec3 offCol, otherCol;
 varying vec4 vCol;
 void main() {
   if (abs(sel - pass) > 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
-  vec2 a = vec2((ax - dom.x) / (dom.y - dom.x), (ay - dom.z) / (dom.w - dom.z));
-  vec2 f = vec2((fx - fdom.x) / (fdom.y - fdom.x), (fy - fdom.z) / (fdom.w - fdom.z));
-  vec2 p = mix(f, a, t) * 2.0 - 1.0;
+  if (ax != ax || ay != ay) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  vec2 p;
+  if (twistMode < 0.5) {                       // linear cross-fade (axis-pair transitions / morph)
+    vec2 a = vec2((ax - dom.x) / (dom.y - dom.x), (ay - dom.z) / (dom.w - dom.z));
+    // mix(NaN, x, 1) is still NaN in GLSL — a previous pair with missing values
+    // (e.g. hap2 on chrX) would freeze the main view empty. Skip the from-point.
+    if (fx != fx || fy != fy) p = a;
+    else {
+      vec2 f = vec2((fx - fdom.x) / (fdom.y - fdom.x), (fy - fdom.z) / (fdom.w - fdom.z));
+      p = vec2(mix(f.x, a.x, tvec.x), mix(f.y, a.y, tvec.y));
+    }
+  } else {                                     // clean rotation: normalise each dim to [-1,1], then rotate the plane
+    float cx = cos(tvec.x * 1.5707963), sx = sin(tvec.x * 1.5707963);
+    float cy = cos(tvec.y * 1.5707963), sy = sin(tvec.y * 1.5707963);
+    float fxn = (fx * 2.0 - fdom.x - fdom.y) / (fdom.y - fdom.x);   // current X dim
+    float axn = (ax * 2.0 - dom.x - dom.y) / (dom.y - dom.x);       // target  X dim
+    float fyn = (fy * 2.0 - fdom.z - fdom.w) / (fdom.w - fdom.z);
+    float ayn = (ay * 2.0 - dom.z - dom.w) / (dom.w - dom.z);
+    // divide by (|cos|+|sin|) so the rotated square never overshoots the panel (no edge warp)
+    p = vec2((fxn * cx + axn * sx) / (abs(cx) + abs(sx)) * 0.5 + 0.5,
+             (fyn * cy + ayn * sy) / (abs(cy) + abs(sy)) * 0.5 + 0.5);
+  }
+  p = p * 2.0 - 1.0;
   gl_Position = vec4(p, 0.0, 1.0);
   gl_PointSize = ptSize;
   vec3 c;
@@ -332,7 +669,7 @@ void main() {
   else if (colourMode < 0.5) {
     int s = int(cval + 0.5);
     c = otherCol;
-    for (int i = 0; i < 8; i++) if (i == s) c = pal[i];
+    for (int i = 0; i < 20; i++) if (i == s) c = pal[i];
   } else {
     float x = clamp(cval, 0.0, 1.0) * 9.0; int i0 = int(floor(x)); float fr = x - floor(x);
     vec3 c0 = seq[0], c1 = seq[0];
@@ -350,52 +687,89 @@ void main() {
   gl_FragColor = vec4(vCol.rgb * vCol.a, vCol.a);
 }`;
 
+// regl-backed renderer (harmonised with hypatia's stack). Same design as the raw
+// engine: resident axis buffers, a 1-byte `sel` mask attribute, two draw passes
+// (unselected underneath, selected on top), and axis-pair transitions interpolated
+// in the shader. regl just replaces the hand-written GL plumbing.
 class GLPoints {
   constructor(canvas) {
-    const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false });
+    if (typeof createREGL === 'undefined') throw new Error('regl failed to load (regl.min.js)');
+    const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL not available');
     this.gl = gl; this.canvas = canvas;
-    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
-    gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    gl.useProgram(prog); this.prog = prog;
-    this.loc = {}; for (const a of ['ax','ay','fx','fy','cval','sel']) this.loc[a] = gl.getAttribLocation(prog, a);
-    this.u = {}; for (const u of ['dom','fdom','t','pass','ptSize','colourMode','pal','seq','offCol','otherCol']) this.u[u] = gl.getUniformLocation(prog, u + (u === 'pal' || u === 'seq' ? '[0]' : ''));
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.axisBufs = []; this.cvalBuf = gl.createBuffer(); this.selBuf = gl.createBuffer();
+    this.r = createREGL({ gl });
+    this.axisBufs = []; this.cvalBuf = null; this.selBuf = null; this.n = 0; this.colourMode = 0;
+    this.morphX = null; this.morphY = null;
+
+    const uniforms = {
+      dom: this.r.prop('dom'), fdom: this.r.prop('fdom'),
+      tvec: this.r.prop('tvec'), pass: this.r.prop('pass'), twistMode: this.r.prop('twistMode'),
+      ptSize: this.r.prop('ptSize'), colourMode: this.r.prop('colourMode'),
+      offCol: this.r.prop('offCol'), otherCol: this.r.prop('otherCol')
+    };
+    // vec3 pal[20] / seq[10]: set each element from a flat Float32Array prop.
+    for (let i = 0; i < 20; i++) { const o = i * 3; uniforms['pal[' + i + ']'] = (c, p) => p.pal.subarray(o, o + 3); }
+    for (let i = 0; i < 10; i++) { const o = i * 3; uniforms['seq[' + i + ']'] = (c, p) => p.seq.subarray(o, o + 3); }
+    // One compiled command, reused for both passes.
+    this.cmd = this.r({
+      vert: VS, frag: FS,
+      attributes: {
+        ax: { buffer: this.r.prop('axBuf'), type: 'float', size: 1 },
+        ay: { buffer: this.r.prop('ayBuf'), type: 'float', size: 1 },
+        fx: { buffer: this.r.prop('fxBuf'), type: 'float', size: 1 },
+        fy: { buffer: this.r.prop('fyBuf'), type: 'float', size: 1 },
+        cval: { buffer: this.r.prop('cvalBuf'), type: 'float', size: 1 },
+        sel: { buffer: this.r.prop('selBuf'), type: 'uint8', normalized: false, size: 1 }
+      },
+      uniforms,
+      count: this.r.prop('count'),
+      primitive: 'points',
+      depth: { enable: false },
+      blend: { enable: true, func: { src: 'one', dst: 'one minus src alpha' } },
+      viewport: this.r.prop('viewport')
+    });
   }
   upload(ds) {
-    const gl = this.gl;
-    for (const b of this.axisBufs) gl.deleteBuffer(b);
-    this.axisBufs = ds.axes.map(a => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a.values, gl.STATIC_DRAW); return b; });
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.selBuf); gl.bufferData(gl.ARRAY_BUFFER, ds.n, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.cvalBuf); gl.bufferData(gl.ARRAY_BUFFER, ds.n * 4, gl.DYNAMIC_DRAW);
+    for (const b of this.axisBufs) b.destroy();
+    this.axisBufs = ds.axes.map(a => this.r.buffer({ data: a.values, usage: 'static', type: 'float' }));
+    if (this.selBuf) this.selBuf.destroy();
+    if (this.cvalBuf) this.cvalBuf.destroy();
+    this.selBuf = this.r.buffer({ data: new Uint8Array(ds.n), usage: 'dynamic', type: 'uint8' });
+    this.cvalBuf = this.r.buffer({ data: new Float32Array(ds.n), usage: 'dynamic', type: 'float' });
     this.n = ds.n;
   }
-  setColours(cval, numeric) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.cvalBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, cval); this.colourMode = numeric ? 1 : 0; }
-  setMask(mask) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.selBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, mask); }
-  bindAttr(name, buf, type = this.gl.FLOAT, normalised = false) {
-    const gl = this.gl, l = this.loc[name]; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 1, type, normalised, 0, 0);
+  setColours(cval, numeric) { this.cvalBuf.subdata(cval); this.colourMode = numeric ? 1 : 0; }
+  setMask(mask) { this.selBuf.subdata(mask); }
+  // target X/Y coordinates for a cross-embedding morph (row-aligned, same cells)
+  setMorphTarget(xVals, yVals) {
+    if (this.morphX) this.morphX.destroy(); if (this.morphY) this.morphY.destroy();
+    this.morphX = this.r.buffer({ data: xVals, usage: 'static', type: 'float' });
+    this.morphY = this.r.buffer({ data: yVals, usage: 'static', type: 'float' });
+  }
+  _render(axBuf, ayBuf, fxBuf, fyBuf, dom, fdom, tvec, ptSize, twistMode) {
+    const flat = a => new Float32Array(a.flatMap(h => hexRGB(h).map(x => x / 255)));
+    const common = {
+      count: this.n, axBuf, ayBuf, fxBuf, fyBuf, cvalBuf: this.cvalBuf, selBuf: this.selBuf,
+      dom, fdom, tvec, ptSize, twistMode: twistMode || 0, colourMode: this.colourMode || 0,
+      pal: flat([...(activePal || theme.cat), theme.other, theme.other]), seq: flat(theme.seq),
+      offCol: flat([theme.off]), otherCol: flat([theme.other]),
+      viewport: { x: 0, y: 0, width: this.canvas.width, height: this.canvas.height }
+    };
+    this.r.clear({ color: [0, 0, 0, 0] });
+    this.cmd(Object.assign({ pass: 0 }, common));   // unselected underneath
+    this.cmd(Object.assign({ pass: 1 }, common));   // selected on top
   }
   draw(s) {
     // s: {xi, yi, fxi, fyi, dom:[4], fdom:[4], t, ptSize}
-    const gl = this.gl;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    this.bindAttr('ax', this.axisBufs[s.xi]); this.bindAttr('ay', this.axisBufs[s.yi]);
-    this.bindAttr('fx', this.axisBufs[s.fxi]); this.bindAttr('fy', this.axisBufs[s.fyi]);
-    this.bindAttr('cval', this.cvalBuf); this.bindAttr('sel', this.selBuf, gl.UNSIGNED_BYTE, false);
-    const u = this.u;
-    gl.uniform4fv(u.dom, s.dom); gl.uniform4fv(u.fdom, s.fdom); gl.uniform1f(u.t, s.t);
-    gl.uniform1f(u.ptSize, s.ptSize); gl.uniform1f(u.colourMode, this.colourMode || 0);
-    const flat = a => new Float32Array(a.flatMap(h => hexRGB(h).map(x => x / 255)));
-    gl.uniform3fv(u.pal, flat([...theme.cat, theme.other, theme.other]));
-    gl.uniform3fv(u.seq, flat(theme.seq));
-    gl.uniform3fv(u.offCol, flat([theme.off])); gl.uniform3fv(u.otherCol, flat([theme.other]));
-    gl.uniform1f(u.pass, 0); gl.drawArrays(gl.POINTS, 0, this.n);   // unselected underneath
-    gl.uniform1f(u.pass, 1); gl.drawArrays(gl.POINTS, 0, this.n);   // selected on top
+    this._render(this.axisBufs[s.xi], this.axisBufs[s.yi], this.axisBufs[s.fxi], this.axisBufs[s.fyi], s.dom, s.fdom, [s.t, s.t], s.ptSize, 0);
+  }
+  drawMorph(s) {
+    // morph from the current pair (fromXi/fromYi) to the target embedding (morphX/morphY)
+    this._render(this.morphX, this.morphY, this.axisBufs[s.fromXi], this.axisBufs[s.fromYi], s.dom, s.fdom, [s.t, s.t], s.ptSize, 0);
+  }
+  drawTwist(s) {
+    // rotation twist: each axis rotates fxi->xi (by tx) / fyi->yi (by ty)
+    this._render(this.axisBufs[s.xi], this.axisBufs[s.yi], this.axisBufs[s.fxi], this.axisBufs[s.fyi], s.dom, s.fdom, [s.tx, s.ty], s.ptSize, 1);
   }
   sync() { const px = new Uint8Array(4); this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, px); }
 }
@@ -407,13 +781,17 @@ class GridIndex {
     const sx = G / (dom[1] - dom[0]), sy = G / (dom[3] - dom[2]);
     const cell = new Uint32Array(n), start = new Uint32Array(G * G + 1);
     for (let i = 0; i < n; i++) {
+      if (xs[i] !== xs[i] || ys[i] !== ys[i]) continue;
       let cx = ((xs[i] - dom[0]) * sx) | 0, cy = ((ys[i] - dom[2]) * sy) | 0;
       cx = cx < 0 ? 0 : cx >= G ? G - 1 : cx; cy = cy < 0 ? 0 : cy >= G ? G - 1 : cy;
       const c = cy * G + cx; cell[i] = c; start[c + 1]++;
     }
     for (let c = 0; c < G * G; c++) start[c + 1] += start[c];
     const fill = start.slice(0, G * G), order = new Uint32Array(n);
-    for (let i = 0; i < n; i++) order[fill[cell[i]]++] = i;
+    for (let i = 0; i < n; i++) {
+      if (xs[i] !== xs[i] || ys[i] !== ys[i]) continue;
+      order[fill[cell[i]]++] = i;
+    }
     this.start = start; this.order = order; this.sx = sx; this.sy = sy;
   }
   nearest(x, y, rx, ry, mask) { // rx, ry: search radius in data units; prefers selected points
@@ -437,42 +815,90 @@ const P = {
   ds: null, mask: null, cval: null, colourBy: 0, highlight: -1, pinned: -1,
   pair: { x: 0, y: 1 }, view: null, from: null, anim: null, index: null,
   layout: null, binIdx: [], binN: 0, cellImgs: [], dpr: Math.min(2, window.devicePixelRatio || 1),
-  timings: {}
+  timings: {}, fit: 'off', fitOrigin: false, fitFiltered: false, fitStats: null, fitKey: '', selGen: 0,
+  cluster: 'off', clusterFiltered: false, clusterStats: null, clusterKey: '',
+  dragMode: 'twist', fitScreen: null, fitHover: null, fitFormula: '', catColor: {}, numRange: null,
+  infoMode: 'hovered', lastHovered: -1, lastClicked: -1
 };
+let activePal = null;   // effective 20-colour categorical palette for the current colour-by (with any custom overrides)
+function effectivePalette() {
+  const pal = theme.cat.slice(), m = P.ds && P.ds.meta[P.colourBy];
+  if (m && m.type === 'cat' && P.catColor) {
+    for (const c of m.counts.keys()) { const s = m.slot[c]; if (s >= 0) { const ov = P.catColor[m.name + '\u0000' + (m.labels[c] || '')]; if (ov) pal[s] = ov; } }
+  }
+  return pal;
+}
+const FIT_MODES = [                 // order: off, linear, [origin], log, exponential (origin box inserted after 'linear')
+  { id: 'off', label: 'off' },
+  { id: 'linear', label: 'linear' },
+  { id: 'log', label: 'logarithmic' },
+  { id: 'exp', label: 'exponential' }
+];
+const CLUSTER_K_MIN = 2, CLUSTER_K_MAX = 20;
+const CLUSTER_K = Array.from({ length: CLUSTER_K_MAX - CLUSTER_K_MIN + 1 }, (_, i) => CLUSTER_K_MIN + i);
 const $ = id => document.getElementById(id);
 const splomC = $('splom'), glC = $('gl'), ovC = $('overlay');
 let gl;
 
+let mainViewRect = null;   // nested main-view rect of the multi-axis (SPLOM) sibling; reused so view switches don't resize
 function computeLayout() {
   const k = P.ds.axes.length;
-  const availW = Math.max(420, window.innerWidth - 360), availH = Math.max(380, window.innerHeight - 120);
+  const availW = Math.max(420, window.innerWidth - 300), availH = Math.max(380, window.innerHeight - 62);
   const n = k - 1;                              // grid of (k-1)x(k-1), lower triangle incl. diagonal
   const pairs = [];
   for (let r = 0; r < n; r++) for (let c = 0; c <= r; c++) pairs.push({ i: c, j: r, x: c, y: r + 1 });
   let W, H, cs, prev;
   const m = Math.floor(n / 2);
-  const ox = 18, ob = 18;                      // room for the small-panel axis names
+  const ox = 32, ob = 18;                      // room for the small-panel axis names + left loading bars
   // A: large panel in the empty upper triangle of the grid (legacy Pcaso layout)
-  const sideA = Math.min(availW, availH, 900), prevA = m >= 2 ? m * (sideA - ox) / n : 0;
+  const sideA = Math.min(availW, availH, 1100), prevA = m >= 2 ? m * (sideA - ox) / n : 0;
   // B: grid of small panels on the left, large panel beside it, whichever gives the bigger large panel
   const sB = Math.max(300, Math.min(availH, availW * 0.56, 760)), gB = Math.min(availW - sB - 20, availH), csB = (gB - ox) / n;
-  if (m >= 2 && (prevA >= sB || csB < 34)) { W = H = sideA; cs = (W - ox) / n; const s = m * cs; prev = { x: W - s, y: 0, s }; }
-  else { cs = Math.min(Math.max(csB, 34), n === 1 ? 110 : Infinity); const gw = ox + cs * n;
-    W = gw + 20 + sB; H = Math.max(cs * n + ob, sB); prev = { x: gw + 20, y: 0, s: sB }; }
-  const pad = { l: 46, b: 38, t: 8, r: 10 };
-  prev.inner = { x: prev.x + pad.l, y: prev.y + pad.t, w: prev.s - pad.l - pad.r, h: prev.s - pad.t - pad.b };
-  P.layout = { W, H, cs, ox, pairs, prev, cellPad: Math.max(3, cs * 0.06) };
+  const pad = { l: 50, b: 38, t: 24, r: 10 };   // t leaves a strip above the box for the box/hand/zoom row
+  let pdc;
+  if (m >= 2) {                                  // layout A: SPLOM with the big panel nested in the upper-right diagonal.
+    W = H = sideA; cs = (W - ox) / n; pdc = Math.max(3, cs * 0.06);
+    const s = m * cs, dx = W - s;                 // its lower-left corner meets the central mini's top-right corner;
+    prev = { x: dx - pad.l, y: 0, s };            // axis labels live in the empty upper-triangle margins.
+    prev.inner = { x: dx + pdc, y: pad.t, w: s - pdc - pad.r, h: s - pad.t - pdc };
+    mainViewRect = { x: prev.inner.x, y: prev.inner.y, w: prev.inner.w, h: prev.inner.h, lx: prev.x };
+  } else if (n <= 1) {                            // single pair (e.g. UMAP)
+    W = H = sideA; cs = W - ox; pdc = 3;
+    if (mainViewRect && currentView && currentView.group) {   // a sibling embedding: keep the SAME nested size/place
+      prev = { x: mainViewRect.lx, y: 0, s: sideA };          // as its PC sibling — switching views must not zoom.
+      prev.inner = { x: mainViewRect.x, y: mainViewRect.y, w: mainViewRect.w, h: mainViewRect.h };
+    } else {                                      // standalone single-pair: fill the whole square
+      prev = { x: 0, y: 0, s: sideA };
+      prev.inner = { x: pad.l, y: pad.t, w: W - pad.l - pad.r, h: H - pad.t - pad.b };
+    }
+  } else {                                        // layout B: small grid beside the big panel (uncommon axis counts)
+    cs = Math.max(csB, 34); pdc = Math.max(3, cs * 0.06);
+    const gw = ox + cs * n;
+    W = gw + 20 + sB; H = Math.max(cs * n + ob, sB);
+    prev = { x: gw + 20, y: 0, s: sB };
+    prev.inner = { x: prev.x + pad.l, y: pad.t, w: sB - pad.l - pad.r, h: sB - pad.t - pad.b };
+  }
+  P.layout = { W, H, cs, ox, pairs, prev, cellPad: pdc };
   const d = P.dpr; const plot = $('plot'); plot.style.width = W + 'px'; plot.style.height = H + 'px';
   for (const c of [splomC, ovC]) { c.width = W * d; c.height = H * d; c.style.width = W + 'px'; c.style.height = H + 'px'; }
-  const I = prev.inner;
+  let I = prev.inner;
+  prev.nestedInner = { x: I.x, y: I.y, w: I.w, h: I.h };     // remember the un-zoomed rect
+  if (P.zoomed) {                                             // zoom: big panel fills the whole array
+    I = { x: ox + pad.l, y: pad.t, w: W - ox - pad.l - pad.r, h: H - pad.t - pad.b };
+    prev.inner = I; prev.x = ox;
+  }
   glC.width = Math.round(I.w * d); glC.height = Math.round(I.h * d);
   Object.assign(glC.style, { left: I.x + 'px', top: I.y + 'px', width: I.w + 'px', height: I.h + 'px' });
+  { const pt = $('plottools'); if (pt) { pt.style.left = 'auto'; pt.style.right = (W - (I.x + I.w)) + 'px'; pt.style.top = Math.max(2, I.y - 22) + 'px'; } }   // box/hand/zoom at the box's top-right (right edge is stable across zoom)
   // per-axis bin indices for the small-panel density images
   const B = Math.max(16, Math.round((cs - 2 * P.layout.cellPad) * d));
   if (B !== P.binN || P.binIdx.length !== k) {
     const t0 = performance.now();
     P.binN = B; P.binIdx = P.ds.axes.map(a => { const v = a.values, out = new Uint16Array(v.length), s = B / (a.max - a.min);
-      for (let i = 0; i < v.length; i++) { let b = ((v[i] - a.min) * s) | 0; out[i] = b < 0 ? 0 : b >= B ? B - 1 : b; } return out; });
+      for (let i = 0; i < v.length; i++) {
+        if (v[i] !== v[i]) { out[i] = 65535; continue; }
+        let b = ((v[i] - a.min) * s) | 0; out[i] = b < 0 ? 0 : b >= B ? B - 1 : b;
+      } return out; });
     P.timings.binIndex = performance.now() - t0;
   }
 }
@@ -484,12 +910,13 @@ function rebuildColours() {
   const ds = P.ds, m = ds.meta[P.colourBy], n = ds.n;
   const cval = P.cval || (P.cval = new Float32Array(n));
   if (!m) cval.fill(0);
-  else if (m.type === 'cat') { const slot = m.slot, codes = m.codes; for (let i = 0; i < n; i++) { const s = slot[codes[i]]; cval[i] = s < 0 ? 8 : s; } }
+  else if (m.type === 'cat') { const slot = m.slot, codes = m.codes; for (let i = 0; i < n; i++) { const s = slot[codes[i]]; cval[i] = s < 0 ? MAX_CAT : s; } }
   else { const v = m.values, lo = m.min, sp = (m.max - m.min) || 1; for (let i = 0; i < n; i++) cval[i] = (v[i] - lo) / sp; }
   gl.setColours(cval, m && m.type === 'num');
   // RGB per point for density images
   const rgb = P.rgb || (P.rgb = new Uint8Array(n * 3));
-  const catRGB = [...theme.cat, theme.other].map(hexRGB), seqRGB = theme.seq.map(hexRGB);
+  activePal = effectivePalette();
+  const catRGB = [...activePal, theme.other].map(hexRGB), seqRGB = theme.seq.map(hexRGB);
   for (let i = 0; i < n; i++) {
     let c;
     if (m && m.type === 'num') { const x = Math.min(0.9999, Math.max(0, cval[i])) * 9; const i0 = x | 0, f = x - i0, a = seqRGB[i0], b = seqRGB[Math.min(9, i0 + 1)];
@@ -501,18 +928,20 @@ function rebuildColours() {
 function setMask(fn) { // fn(i) → 0/1, or null = all selected
   const n = P.ds.n, mask = P.mask; let count = 0;
   if (!fn) { mask.fill(1); count = n; } else for (let i = 0; i < n; i++) count += (mask[i] = fn(i));
-  gl.setMask(mask); P.selCount = count; return count;
+  gl.setMask(mask); P.selCount = count; P.selGen++; P.fitKey = ''; return count;
 }
 
 // density images for the small panels: one pass over the points per cell
 function buildCellImages() {
   const t0 = performance.now();
   const { pairs } = P.layout, B = P.binN, n = P.ds.n, mask = P.mask, rgb = P.rgb, off = hexRGB(theme.off);
+  if (pairs.length <= 1) { P.cellImgs = []; P.timings.cells = 0; drawSplom(); return; }   // single-pair view has no small multiples
   const nb = B * B, cntS = new Float32Array(nb), cntU = new Float32Array(nb), r = new Float32Array(nb), g = new Float32Array(nb), b = new Float32Array(nb);
   P.cellImgs = pairs.map(p => {
     cntS.fill(0); cntU.fill(0); r.fill(0); g.fill(0); b.fill(0);
     const bx = P.binIdx[p.x], by = P.binIdx[p.y];
     for (let i = 0; i < n; i++) {
+      if (bx[i] === 65535 || by[i] === 65535) continue;
       const k = (B - 1 - by[i]) * B + bx[i];
       if (mask[i]) { cntS[k]++; const j = i * 3; r[k] += rgb[j]; g[k] += rgb[j + 1]; b[k] += rgb[j + 2]; } else cntU[k]++;
     }
@@ -532,6 +961,7 @@ function buildCellImages() {
 function drawSplom() {
   const ctx = splomC.getContext('2d'), d = P.dpr, L = P.layout, cs = L.cs, pd = L.cellPad, ox = L.ox;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, splomC.width, splomC.height);
+  if (L.pairs.length <= 1) return;   // single-pair view (e.g. UMAP): no small multiples to draw
   const names = P.ds.axes.map(a => a.name);
   L.pairs.forEach((p, idx) => {
     const x0 = ox + p.i * cs, y0 = p.j * cs;
@@ -545,15 +975,138 @@ function drawSplom() {
   });
   ctx.fillStyle = theme.ink2; ctx.font = `${Math.max(9, Math.min(12, cs / 7))}px system-ui, sans-serif`; ctx.textAlign = 'center';
   const n = P.ds.axes.length - 1;
-  for (let c = 0; c < n; c++) ctx.fillText(names[c], ox + c * cs + cs / 2, n * cs + 12);
-  for (let r = 0; r < n; r++) { ctx.save(); ctx.translate(9, r * cs + cs / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(names[r + 1], 0, 0); ctx.restore(); }
+  for (let c = 0; c < n; c++) ctx.fillText(names[c], ox + c * cs + cs / 2, n * cs + 19);   // a touch lower so labels clear the column loading bars
+  for (let r = 0; r < n; r++) { ctx.save(); ctx.translate(14, r * cs + cs / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(names[r + 1], 0, 0); ctx.restore(); }
+  // variance-explained (scree) bar at each PC's OUTER axis: horizontal under the bottom column, vertical left of the row.
+  const mN = axisMagNorm(), inner = cs - 2 * pd;
+  for (let c = 0; c < n; c++) {                                  // bottom axis → column PCs (x direction)
+    const on = c === P.pair.x || c === P.pair.y, len = (mN[c] || 0) * inner;
+    ctx.fillStyle = on ? theme.cat[0] : theme.ink2; ctx.globalAlpha = on ? 0.95 : 0.45;
+    ctx.fillRect(ox + c * cs + pd, n * cs + 2, Math.max(0, len), on ? 4 : 3);
+  }
+  for (let r = 0; r < n; r++) {                                  // left axis → row PCs (y direction)
+    const ai = r + 1, on = ai === P.pair.x || ai === P.pair.y, len = (mN[ai] || 0) * inner, w = on ? 4 : 3;
+    ctx.fillStyle = on ? theme.cat[0] : theme.ink2; ctx.globalAlpha = on ? 0.95 : 0.45;
+    ctx.fillRect(ox - 2 - w, (r + 1) * cs - pd - Math.max(0, len), w, Math.max(0, len));
+  }
+  ctx.globalAlpha = 1;
 }
 
 // ---------- large panel ----------
-function ptSize() { const I = P.layout.prev.inner; const dens = P.ds.n / (I.w * I.h); return P.dpr * Math.max(1.5, Math.min(5, 2.2 / Math.sqrt(Math.max(dens, 0.05)) * 0.9)); }
+function ptSize() {
+  // Base the dot size on the *un-zoomed* nested panel, then scale it by the panel's current linear size.
+  // That makes zoom a true proportional magnification (no clamp-induced size jump when toggling zoom).
+  const L = P.layout, I = L.prev.inner, ref = L.prev.nestedInner || I;
+  const dens = P.ds.n / (ref.w * ref.h);
+  const base = P.dpr * Math.max(1.5, Math.min(5, 2.2 / Math.sqrt(Math.max(dens, 0.05)) * 0.9));
+  return base * Math.sqrt((I.w * I.h) / (ref.w * ref.h));
+}
 function render(t = 1) {
   const f = P.from || { pair: P.pair, view: P.view };
   gl.draw({ xi: P.pair.x, yi: P.pair.y, fxi: f.pair.x, fyi: f.pair.y, dom: P.view, fdom: f.view, t, ptSize: ptSize() });
+}
+function ensureFit() {
+  const key = P.pair.x + ':' + P.pair.y + ':' + (P.fitFiltered ? P.selGen : 'all') + ':' + P.fit + ':' + (P.fitOrigin ? 'o' : '') + (P.fitFiltered ? ':f' : '');
+  if (P.fitKey === key && P.fitStats) return P.fitStats;
+  const xs = P.ds.axes[P.pair.x].values, ys = P.ds.axes[P.pair.y].values, mask = P.mask, n = P.ds.n;
+  const useSel = P.fitFiltered && P.selCount < n;
+  let N = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+  let Ne = 0, sex = 0, sely = 0, sexx = 0, sexly = 0;
+  let Nl = 0, slx = 0, sly = 0, slxx = 0, slxy = 0;
+  for (let i = 0; i < n; i++) {
+    if (useSel && !mask[i]) continue;
+    const x = xs[i], y = ys[i]; if (x !== x || y !== y) continue;
+    N++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+    if (y > 0) { const ly = Math.log(y); Ne++; sex += x; sely += ly; sexx += x * x; sexly += x * ly; }
+    if (x > 0) { const lx = Math.log(x); Nl++; slx += lx; sly += y; slxx += lx * lx; slxy += lx * y; }
+  }
+  const st = { n: N, r: NaN, r2: NaN, a: 0, b: 0, A: 0, B: 0, mx: 0, my: 0, ux: 1, uy: 0 };
+  if (N >= 3) {
+    const mx = sx / N, my = sy / N;
+    const cxx = sxx - sx * sx / N, cyy = syy - sy * sy / N, cxy = sxy - sx * sy / N;
+    const rd = Math.sqrt(Math.max(0, cxx) * Math.max(0, cyy));
+    st.r = rd > 0 ? cxy / rd : 0;
+    st.b = cxx > 0 ? cxy / cxx : 0;
+    st.a = my - st.b * mx;
+    if (P.fit === 'linear' && P.fitOrigin) { st.b = sxx > 0 ? sxy / sxx : 0; st.a = 0; }   // force the line through (0,0)
+    st.mx = mx; st.my = my;
+    const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+    st.ux = Math.cos(ang); st.uy = Math.sin(ang);
+  }
+  if (P.fit === 'exp') {
+    st.n = Ne;
+    if (Ne >= 3) {
+      const mx = sex / Ne, mly = sely / Ne;
+      const cxx = sexx - sex * sex / Ne, cxy = sexly - sex * sely / Ne;
+      st.B = cxx > 0 ? cxy / cxx : 0;
+      st.A = Math.exp(mly - st.B * mx);
+    }
+  } else if (P.fit === 'log') {
+    st.n = Nl;
+    if (Nl >= 3) {
+      const mlx = slx / Nl, my = sly / Nl;
+      const cxx = slxx - slx * slx / Nl, cxy = slxy - slx * sly / Nl;
+      st.b = cxx > 0 ? cxy / cxx : 0;
+      st.a = my - st.b * mlx;
+    }
+  }
+  const yhat = x => {
+    if (P.fit === 'identity') return x;
+    if (P.fit === 'linear') return st.a + st.b * x;
+    if (P.fit === 'ortho') return Math.abs(st.ux) < 1e-12 ? NaN : st.my + (x - st.mx) * st.uy / st.ux;
+    if (P.fit === 'exp') return st.A * Math.exp(st.B * x);
+    if (P.fit === 'log') return x > 0 ? st.a + st.b * Math.log(x) : NaN;
+    return NaN;
+  };
+  const needPosY = P.fit === 'exp', needPosX = P.fit === 'log';
+  let n2 = 0, sy2 = 0;
+  for (let i = 0; i < n; i++) {
+    if (useSel && !mask[i]) continue;
+    const x = xs[i], y = ys[i]; if (x !== x || y !== y) continue;
+    if (needPosY && !(y > 0)) continue;
+    if (needPosX && !(x > 0)) continue;
+    n2++; sy2 += y;
+  }
+  if (n2 >= 3) {
+    const my = sy2 / n2;
+    let sst = 0, ssr = 0;
+    for (let i = 0; i < n; i++) {
+      if (useSel && !mask[i]) continue;
+      const x = xs[i], y = ys[i]; if (x !== x || y !== y) continue;
+      if (needPosY && !(y > 0)) continue;
+      if (needPosX && !(x > 0)) continue;
+      const yh = yhat(x); if (yh !== yh) continue;
+      sst += (y - my) * (y - my);
+      ssr += (y - yh) * (y - yh);
+    }
+    st.r2 = sst > 0 ? 1 - ssr / sst : 0;
+  }
+  P.fitStats = st; P.fitKey = key; return st;
+}
+function clipSeg(x0, y0, x1, y1, v) {
+  const xmin = v[0], xmax = v[1], ymin = v[2], ymax = v[3];
+  let dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1;
+  const clip = (p, q) => {
+    if (Math.abs(p) < 1e-15) return q >= 0;
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+    else { if (t < t0) return false; if (t < t1) t1 = t; }
+    return true;
+  };
+  if (!clip(-dx, x0 - xmin) || !clip(dx, xmax - x0) || !clip(-dy, y0 - ymin) || !clip(dy, ymax - y0)) return null;
+  return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy];
+}
+function fitSegment(st, v) {
+  if (P.fit === 'identity') return clipSeg(v[0], v[0], v[1], v[1], v) || clipSeg(v[2], v[2], v[3], v[3], v);
+  if (P.fit === 'linear') {
+    const x0 = v[0], x1 = v[1];
+    return clipSeg(x0, st.a + st.b * x0, x1, st.a + st.b * x1, v);
+  }
+  if (P.fit === 'ortho') {
+    const s = Math.max(v[1] - v[0], v[3] - v[2]) * 4;
+    return clipSeg(st.mx - st.ux * s, st.my - st.uy * s, st.mx + st.ux * s, st.my + st.uy * s, v);
+  }
+  return null;
 }
 function drawOverlay(brushRect) {
   const ctx = ovC.getContext('2d'), d = P.dpr, L = P.layout, I = L.prev.inner, v = P.view;
@@ -562,11 +1115,18 @@ function drawOverlay(brushRect) {
   ctx.strokeStyle = theme.grid; ctx.lineWidth = 1; ctx.strokeRect(I.x - 0.5, I.y - 0.5, I.w + 1, I.h + 1);
   ctx.fillStyle = theme.ink2; ctx.font = '11px system-ui, sans-serif';
   const ticks = (a, b, n = 5) => { const step0 = (b - a) / n, mag = 10 ** Math.floor(Math.log10(step0)), e = step0 / mag;
-    const step = (e >= 5 ? 10 : e >= 2 ? 5 : e >= 1 ? 2 : 1) * mag; const out = []; for (let x = Math.ceil(a / step) * step; x <= b; x += step) out.push(+x.toPrecision(12)); return out; };
+    const step = (e >= 5 ? 10 : e >= 2 ? 5 : e >= 1 ? 2 : 1) * mag; const out = []; for (let x = Math.ceil(a / step) * step; x <= b; x += step) out.push(Math.abs(x) < step * 1e-6 ? 0 : +x.toPrecision(12)); return out; };
+  // geographic axes (lon/lat): tick at nice degree steps (…, 45, 90, 180) so edges read ±180 / ±90
+  const geoCand = [1, 2, 5, 10, 15, 30, 45, 90, 180], isGeo = nm => /longitude|latitude/i.test(nm);
+  const geoTicks = (a, b) => { const t = (b - a) / 5; let step = 180; for (const s of geoCand) if (s >= t) { step = s; break; }
+    const out = []; for (let x = Math.ceil(a / step) * step; x <= b + 1e-6; x += step) out.push(+x.toFixed(4)); return out; };
+  const tx = isGeo(P.ds.axes[P.pair.x].name) ? geoTicks(v[0], v[1]) : ticks(v[0], v[1]);
+  const ty = isGeo(P.ds.axes[P.pair.y].name) ? geoTicks(v[2], v[3]) : ticks(v[2], v[3]);
+  // scree/loading magnitudes for the two visible axes — bars (and shifted labels) when they're PCs
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (const x of ticks(v[0], v[1])) { const px = sx(x); ctx.fillRect(px, I.y + I.h, 1, 4); ctx.fillText(x, px, I.y + I.h + 6); }
+  for (const x of tx) { const px = sx(x); ctx.fillRect(px, I.y + I.h, 1, 4); ctx.fillText(x, px, I.y + I.h + 6); }
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (const y of ticks(v[2], v[3])) { const py = sy(y); ctx.fillRect(I.x - 4, py, 4, 1); ctx.fillText(y, I.x - 7, py); }
+  for (const y of ty) { const py = sy(y); ctx.fillRect(I.x - 4, py, 4, 1); ctx.fillText(y, I.x - 7, py); }
   ctx.fillStyle = theme.ink; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(P.ds.axes[P.pair.x].name, I.x + I.w / 2, I.y + I.h + 32);
   ctx.save(); ctx.translate(L.prev.x + 11, I.y + I.h / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(P.ds.axes[P.pair.y].name, 0, 0); ctx.restore();
@@ -577,6 +1137,77 @@ function drawOverlay(brushRect) {
     ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.lineWidth = w + 2; ctx.strokeStyle = theme.surface; ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = theme.ink; ctx.stroke(); };
   if (P.pinned >= 0) ring(P.pinned, 2);
   if (P.hovered >= 0 && P.hovered !== P.pinned) ring(P.hovered, 1.5);
+  P.fitScreen = null; P.fitFormula = '';
+  if (P.fit !== 'off' && P.ds) {
+    const st = ensureFit();
+    const lab = $('fitstats');
+    if (st.n >= 3) {
+      const pts = [];
+      ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip();
+      ctx.strokeStyle = theme.fit; ctx.lineWidth = 1.75; ctx.globalAlpha = 0.95;
+      if (P.fit === 'exp' || P.fit === 'log') {
+        ctx.beginPath();
+        const nseg = 160; let started = false;
+        for (let i = 0; i <= nseg; i++) {
+          const x = v[0] + (v[1] - v[0]) * i / nseg;
+          if (P.fit === 'log' && x <= 0) { started = false; continue; }
+          const y = P.fit === 'exp' ? st.A * Math.exp(st.B * x) : st.a + st.b * Math.log(x);
+          if (y !== y || !isFinite(y)) { started = false; continue; }
+          const px = sx(x), py = sy(y);
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+          pts.push([px, py]);
+        }
+        ctx.stroke();
+      } else {
+        const seg = fitSegment(st, v);
+        if (seg) { const a = [sx(seg[0]), sy(seg[1])], b = [sx(seg[2]), sy(seg[3])]; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); pts.push(a, b); }
+      }
+      ctx.restore();
+      P.fitScreen = pts.length ? pts : null;
+      // full formula (shown only on hover over the line); R² goes just above the line
+      const r2s = Number.isFinite(st.r2) ? st.r2.toFixed(3) : '—';
+      const nn = `n = ${st.n.toLocaleString()}`;
+      const f = P.fit === 'exp' ? `y = ${st.A.toFixed(3)} exp(${st.B.toFixed(3)} x)`
+        : P.fit === 'log' ? `y = ${st.a.toFixed(3)} + ${st.b.toFixed(3)} ln(x)`
+        : P.fitOrigin ? `y = ${st.b.toFixed(3)} x` : `y = ${st.a.toFixed(3)} + ${st.b.toFixed(3)} x`;
+      P.fitFormula = `${f}  ·  R² = ${r2s}  ·  ${nn}`;
+      if (P.fitScreen) {   // goodness-of-fit label just OUTSIDE the left edge, where the line exits the plot
+        let left = P.fitScreen[0]; for (const p of P.fitScreen) if (p[0] < left[0]) left = p;
+        ctx.save(); ctx.font = '11px system-ui, sans-serif';
+        const txt = `R² = ${r2s}`, tw = ctx.measureText(txt).width;
+        const ly = Math.max(I.y + 9, Math.min(I.y + I.h - 9, left[1]));          // at the line's left-edge exit height
+        const rx = Math.max(2, I.x - 6 - tw);                                     // right-aligned, ending just left of the plot
+        ctx.globalAlpha = 0.82; ctx.fillStyle = theme.surface; ctx.fillRect(rx - 3, ly - 8, tw + 6, 16);   // chip so it stays legible
+        ctx.globalAlpha = 1; ctx.fillStyle = theme.fit; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(txt, rx, ly);
+        ctx.restore();
+      }
+      if (P.fitHover && P.fitScreen) drawTooltip(ctx, P.fitHover[0], P.fitHover[1], P.fitFormula);
+      if (lab) lab.textContent = '';
+    } else if (lab) lab.textContent = P.fit === 'exp' ? 'too few points with y > 0' : P.fit === 'log' ? 'too few points with x > 0' : 'too few points with both values';
+  } else if ($('fitstats')) $('fitstats').textContent = '';
+  if (P.axisHover) { const t = axisMagInfo(P.axisHover.i); if (t) drawTooltip(ctx, P.axisHover.x, P.axisHover.y, t); }
+}
+function drawTooltip(ctx, x, y, text) {
+  ctx.save(); ctx.font = '11px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 12, h = 20, L = P.layout;
+  let tx = x + 12, ty = y - 12 - h;
+  if (tx + w > L.W) tx = x - 12 - w; if (ty < 2) ty = y + 14; if (tx < 2) tx = 2;
+  ctx.globalAlpha = 0.97; ctx.fillStyle = theme.surface; ctx.strokeStyle = theme.grid; ctx.lineWidth = 1;
+  ctx.fillRect(tx, ty, w, h); ctx.strokeRect(tx + 0.5, ty + 0.5, w, h);
+  ctx.globalAlpha = 1; ctx.fillStyle = theme.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, tx + 6, ty + h / 2); ctx.restore();
+}
+// shortest distance (css px) from a point to a screen-space polyline, for fit-line hover
+function distToPolyline(px, py, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    let t = L2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+    const qx = a[0] + t * dx, qy = a[1] + t * dy, d = Math.hypot(px - qx, py - qy);
+    if (d < best) best = d;
+  }
+  return best;
 }
 
 function rebuildIndex() {
@@ -595,47 +1226,161 @@ function showPair(pair, animate = true) {
     const t0 = performance.now(), dur = 800; let frames = 0;
     const step = now => { const t = Math.min(1, (now - t0) / dur), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       render(e); frames++;
-      if (t < 1) P.anim = requestAnimationFrame(step); else { P.from = null; P.anim = null; drawOverlay(); P.timings.transitionFps = frames / ((performance.now() - t0) / 1000); res(); } };
+      if (t < 1) P.anim = requestAnimationFrame(step); else { P.from = null; P.anim = null; render(); drawOverlay(); P.timings.transitionFps = frames / ((performance.now() - t0) / 1000); res(); } };
     P.anim = requestAnimationFrame(step);
   });
 }
 
 // ---------- legend, colour-by, hover text ----------
+// dual-handle range filter on a numeric color-by ramp: drag the bounds to select a value range
+function wireRamp(m, lo, hi) {
+  const box = $('rampbox'); if (!box) return;
+  const sel = box.querySelector('.ramp-sel'), hLo = box.querySelector('.ramp-h.lo'), hHi = box.querySelector('.ramp-h.hi');
+  const rlo = document.querySelector('#legend .rlo'), rhi = document.querySelector('#legend .rhi'), reset = document.querySelector('#legend .rampreset');
+  const span = (m.max - m.min) || 1, frac = v => Math.max(0, Math.min(1, (v - m.min) / span));
+  let LO = lo, HI = hi;
+  const paint = () => {
+    const fl = frac(LO), fh = frac(HI);
+    hLo.style.left = fl * 100 + '%'; hHi.style.left = fh * 100 + '%';
+    sel.style.left = fl * 100 + '%'; sel.style.width = (fh - fl) * 100 + '%';
+    rlo.textContent = fmt(LO); rhi.textContent = fmt(HI);
+    reset.style.visibility = (LO > m.min || HI < m.max) ? 'visible' : 'hidden';
+  };
+  const apply = full => {
+    if (LO <= m.min && HI >= m.max) { P.numRange = null; setMask(null); }
+    else { P.numRange = { field: m.name, lo: LO, hi: HI }; const v = m.values; setMask(i => { const x = v[i]; return (x >= LO && x <= HI) ? 1 : 0; }); }
+    render(); drawOverlay();
+    if (full) { buildCellImages(); $('search_results').textContent = P.selCount < P.ds.n ? `${P.selCount} selected` : ''; }
+  };
+  paint();
+  const drag = isLo => e => {
+    e.preventDefault(); const rect = box.getBoundingClientRect();
+    const move = ev => { const f = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)), val = m.min + f * span;
+      if (isLo) LO = Math.min(val, HI); else HI = Math.max(val, LO); paint(); apply(false); };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); apply(true); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  hLo.addEventListener('pointerdown', drag(true));
+  hHi.addEventListener('pointerdown', drag(false));
+  reset.onclick = () => { LO = m.min; HI = m.max; paint(); apply(true); };
+}
 function drawLegend() {
   const ds = P.ds, cb = $('colourby'), lg = $('legend');
   cb.innerHTML = ''; ds.meta.forEach((m, i) => { const a = document.createElement('a'); a.textContent = m.name; a.className = i === P.colourBy ? 'on' : '';
-    a.onclick = () => { P.colourBy = i; P.highlight = -1; rebuildColours(); setMask(null); afterSelection(); drawLegend(); }; cb.appendChild(a); });
-  lg.innerHTML = '';
+    a.onclick = () => { P.colourBy = i; P.highlight = -1; rebuildColours(); afterSelection(); drawLegend(); }; cb.appendChild(a); });
+  lg.innerHTML = ''; lg.classList.remove('cols');
   const m = ds.meta[P.colourBy]; if (!m) return;
   if (m.type === 'num') {
-    lg.innerHTML = `<div id="ramp" style="background:linear-gradient(90deg,${theme.seq.join(',')})"></div><div class="ramp-labels"><span>${fmt(m.min)}</span><span>${m.name}</span><span>${fmt(m.max)}</span></div>`;
+    const useR = P.numRange && P.numRange.field === m.name;
+    const lo = useR ? P.numRange.lo : m.min, hi = useR ? P.numRange.hi : m.max;
+    lg.innerHTML = `<div class="rampbox" id="rampbox">
+        <div class="ramp" style="background:linear-gradient(90deg,${theme.seq.join(',')})"></div>
+        <div class="ramp-sel"></div><div class="ramp-h lo"></div><div class="ramp-h hi"></div>
+      </div>
+      <div class="ramp-labels"><span class="rlo"></span><span>${esc(m.name)}</span><span class="rhi"></span></div>
+      <div class="hint rampreset" style="visibility:hidden">↺ reset range</div>`;
+    wireRamp(m, lo, hi);
     return;
   }
-  const order = [...m.counts.keys()].sort((a, b) => (m.slot[a] < 0) - (m.slot[b] < 0) || m.counts[b] - m.counts[a]);
-  const shown = order.slice(0, 40);
-  for (const c of shown) {
-    const el = document.createElement('div'); el.className = 'legend-item' + (P.highlight >= 0 && P.highlight !== c ? ' off' : '');
-    const col = m.slot[c] >= 0 ? theme.cat[m.slot[c]] : theme.other;
-    el.innerHTML = `<span class="sw" style="background:${col}"></span><span>${esc(m.labels[c] || 'Unknown')}</span><span class="n">${m.counts[c].toLocaleString('en-GB')}</span>`;
-    el.onclick = () => { P.highlight = P.highlight === c ? -1 : c; const codes = m.codes;
-      setMask(P.highlight < 0 ? null : i => (codes[i] === c ? 1 : 0)); afterSelection(); drawLegend(); };
+  const isUnk = c => /^(unknown|na|n\/a|)$/i.test(m.labels[c]);   // keep "Unknown"/blank at the end
+  const order = [...m.counts.keys()].filter(c => m.counts[c] > 0).sort((a, b) =>
+    (isUnk(a) - isUnk(b)) || String(m.labels[a]).localeCompare(String(m.labels[b]), undefined, { numeric: true, sensitivity: 'base' }));
+  // Never multi-column a short list. 9 (or 30) values belong in one column; scroll if needed.
+  lg.classList.toggle('cols', order.length > 40);
+  const codes = m.codes, n = ds.n, filtering = P.selCount < n;
+  const on = new Uint8Array(m.labels.length);
+  if (filtering) { const mask = P.mask; for (let i = 0; i < n; i++) if (mask[i]) on[codes[i]] = 1; }
+  const pal = effectivePalette();
+  for (const c of order) {
+    const el = document.createElement('div'); el.className = 'legend-item' + (filtering && !on[c] ? ' off' : '');
+    const slot = m.slot[c], col = slot >= 0 ? pal[slot] : theme.other, lbl = m.labels[c] || 'Unknown';
+    el.title = `${lbl} · ${m.counts[c]}`;
+    el.innerHTML = `<span class="sw" style="background:${col}"></span><span>${esc(lbl)}</span><span class="n">${m.counts[c]}</span>`;
+    el.onclick = e => legendPick(c, e.altKey);
+    if (slot >= 0) { const sw = el.querySelector('.sw'); sw.classList.add('editable'); sw.title = 'Click to recolor'; sw.onclick = e => { e.stopPropagation(); pickColor(m, c, col); }; }
     lg.appendChild(el);
   }
-  if (order.length > shown.length) lg.insertAdjacentHTML('beforeend', `<div class="hint">+ ${order.length - shown.length} more categories (grouped as “Other” in colour)</div>`);
-  else if (order.some(c => m.slot[c] < 0 && !/^(unknown|na|n\/a|)$/i.test(m.labels[c]))) lg.insertAdjacentHTML('beforeend', `<div class="hint">Categories beyond the 8 most frequent share the grey “Other” colour.</div>`);
+  if (m.type === 'cat' && [...m.counts.keys()].some(c => P.catColor[m.name + '\u0000' + (m.labels[c] || '')])) {
+    const r = document.createElement('div'); r.className = 'hint'; r.style.cssText = 'grid-column:1/-1;cursor:pointer;margin-top:4px';
+    r.textContent = '↺ reset colors';
+    r.onclick = () => { for (const c of m.counts.keys()) delete P.catColor[m.name + '\u0000' + (m.labels[c] || '')]; rebuildColours(); buildCellImages(); render(); drawLegend(); };
+    lg.appendChild(r);
+  }
 }
-const fmt = x => (Math.abs(x) >= 1000 || Number.isInteger(x)) ? x.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : (+x.toPrecision(4)).toString();
+const normHex = s => (/^#[0-9a-f]{6}$/i.test(s) ? s : '#888888');
+function pickColor(m, c, cur) {   // custom colour for a category (overrides the default palette slot)
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = normHex(cur);
+  inp.style.cssText = 'position:fixed;left:-9999px;top:0';
+  document.body.appendChild(inp);
+  inp.oninput = () => { P.catColor[m.name + '\u0000' + (m.labels[c] || '')] = inp.value; rebuildColours(); buildCellImages(); render(); drawLegend(); };
+  inp.onchange = () => inp.remove();
+  inp.click();
+}
+function legendPick(c, add) {
+  const m = P.ds.meta[P.colourBy], codes = m.codes, n = P.ds.n, mask = P.mask;
+  let nCat = 0, nOn = 0;
+  for (let i = 0; i < n; i++) if (codes[i] === c) { nCat++; if (mask[i]) nOn++; }
+  const exclusive = P.selCount === nCat && nOn === nCat;
+  if (!add) {
+    if (exclusive) setMask(null);
+    else setMask(i => (codes[i] === c ? 1 : 0));
+  } else if (P.selCount === n) {
+    setMask(i => (codes[i] === c ? 1 : 0));
+  } else if (nOn === nCat) {
+    const count = setMask(i => (codes[i] === c ? 0 : mask[i]));
+    if (!count) setMask(null);
+  } else {
+    setMask(i => (codes[i] === c || mask[i] ? 1 : 0));
+  }
+  P.highlight = -1; P.pinned = -1;
+  $('search_results').textContent = P.selCount < n ? P.selCount + ' selected' : '';
+  afterSelection(); drawLegend();
+}
+const fmt = x => (x !== x || !isFinite(x)) ? '—' : (Math.abs(x) >= 1000 || Number.isInteger(x)) ? x.toLocaleString('en-US', { maximumFractionDigits: 0, useGrouping: false }) : (+x.toPrecision(4)).toString();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const stripHTML = s => { const e = document.createElement('div'); e.innerHTML = s || ''; return (e.textContent || '').trim(); };
+function wrapText(ctx, text, x, y, maxW, lh) {
+  const words = String(text).split(/\s+/); let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { ctx.fillText(line, x, y); line = w; y += lh; } else line = t; }
+  if (line) ctx.fillText(line, x, y); return y;
+}
+let hoverExpanded = false;
 function showHover(i) {
   const ds = P.ds, h = $('hover'); if (i < 0) return;
   const rows = [[ds.idName, ds.id(i)], [ds.axes[P.pair.x].name, fmt(ds.axes[P.pair.x].values[i])], [ds.axes[P.pair.y].name, fmt(ds.axes[P.pair.y].values[i])]];
-  for (const m of ds.meta) rows.push([m.name, m.type === 'cat' ? (m.labels[m.codes[i]] || 'Unknown') : fmt(m.values[i])]);
+  for (const m of ds.meta) { if (m._axis) continue; rows.push([m.name, m.type === 'cat' ? (m.labels[m.codes[i]] || 'Unknown') : fmt(m.values[i])]); }
   h.innerHTML = rows.map(([k, v]) => `<div><span class="k">${esc(k)}:</span> ${esc(v)}</div>`).join('');
+  h.classList.toggle('expanded', hoverExpanded);   // fixed reserved height (no layout shift); overflow folds behind a clickable ⋯
+  if (hoverExpanded) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'hovermore less'; b.textContent = '⋯ less';
+    b.onclick = e => { e.stopPropagation(); hoverExpanded = false; showInfo(); };
+    h.appendChild(b);
+  } else if (h.scrollHeight > h.clientHeight + 1) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'hovermore'; b.title = 'Show all fields'; b.textContent = '⋯';
+    b.onclick = e => { e.stopPropagation(); hoverExpanded = true; showInfo(); };
+    h.appendChild(b);
+  }
 }
+
+const INFO_HINT = $('hover').innerHTML;   // the empty-state hint, reused when there's no point to show
+function showInfo() {   // render the panel for the active mode (last hovered vs last clicked point)
+  const t = P.infoMode === 'clicked' ? P.lastClicked : P.lastHovered;
+  if (t >= 0) showHover(t); else $('hover').innerHTML = INFO_HINT;
+}
+function setInfoMode(mode) {
+  P.infoMode = mode; hoverExpanded = false;
+  $('info-hovered').classList.toggle('on', mode === 'hovered');
+  $('info-clicked').classList.toggle('on', mode === 'clicked');
+  showInfo();
+}
+$('info-hovered').onclick = () => setInfoMode('hovered');
+$('info-clicked').onclick = () => setInfoMode('clicked');
 
 function afterSelection(skipCells) {
   render(); drawOverlay();
   if (!skipCells) buildCellImages();
+  if (P.cluster !== 'off' && P.clusterFiltered) scheduleCluster();
 }
 
 // ---------- interaction on the large panel ----------
@@ -644,26 +1389,90 @@ function toData(px, py) { const I = P.layout.prev.inner, v = P.view;
 function inPlot(px, py) { const I = P.layout.prev.inner; return px >= I.x && px <= I.x + I.w && py >= I.y && py <= I.y + I.h; }
 function localXY(e) { const r = ovC.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
-function brushSelect(x0, y0, x1, y1) {
+function brushSelect(x0, y0, x1, y1, base) {
   const t0 = performance.now();
   const xs = P.ds.axes[P.pair.x].values, ys = P.ds.axes[P.pair.y].values;
   const a = Math.min(x0, x1), b = Math.max(x0, x1), c = Math.min(y0, y1), d = Math.max(y0, y1);
-  const n = setMask(i => { const x = xs[i], y = ys[i]; return (x >= a && x <= b && y >= c && y <= d) ? 1 : 0; });
+  const n = setMask(i => { if (base && base[i]) return 1; const x = xs[i], y = ys[i]; if (x !== x || y !== y) return 0; return (x >= a && x <= b && y >= c && y <= d) ? 1 : 0; });
   P.timings.brushMask = performance.now() - t0;
-  $('search_results').textContent = n.toLocaleString('en-GB') + ' selected';
+  $('search_results').textContent = n + ' selected';
   return n;
 }
 
-let drag = null, lastCellBuild = 0, cellTimer = null;
+// --- twist: drag a small panel to rotate the main view's X/Y toward that panel's dimensions ---
+function renderTwist(tw) {
+  const n = P.ds.axes.length;
+  const xi0 = Math.floor(tw.fx), xi1 = Math.min(n - 1, xi0 + 1), tx = tw.fx - xi0;
+  const yi0 = Math.floor(tw.fy), yi1 = Math.min(n - 1, yi0 + 1), ty = tw.fy - yi0;
+  const dom = [...axisDom(xi1), ...axisDom(yi1)], fdom = [...axisDom(xi0), ...axisDom(yi0)];
+  gl.drawTwist({ xi: xi1, yi: yi1, fxi: xi0, fyi: yi0, dom, fdom, tx, ty, ptSize: ptSize() });
+  tw._d = { xi0, xi1, tx, yi0, yi1, ty };
+  drawTwistOverlay(tw);
+}
+function drawTwistOverlay(tw) {
+  const ctx = ovC.getContext('2d'), d = P.dpr, L = P.layout, I = L.prev.inner, ax = P.ds.axes, dd = tw._d;
+  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, L.W, L.H);
+  ctx.strokeStyle = theme.grid; ctx.lineWidth = 1; ctx.strokeRect(I.x - 0.5, I.y - 0.5, I.w + 1, I.h + 1);
+  // animate the miniview: a bright highlight slides over the small multiple being swept toward
+  if (tw.fx < tw.fy) {
+    const cs = L.cs, ox = L.ox, pd = L.cellPad, bw = cs - 2 * pd;
+    const bx = ox + tw.fx * cs + pd, by = (tw.fy - 1) * cs + pd;
+    ctx.fillStyle = theme.cat[0] + '33'; ctx.fillRect(bx, by, bw, bw);
+    ctx.strokeStyle = theme.cat[0]; ctx.lineWidth = 2.5; ctx.strokeRect(bx, by, bw, bw);
+  }
+  ctx.fillStyle = theme.ink; ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
+  const lab = (i0, i1, t) => t < 0.02 ? ax[i0].name : t > 0.98 ? ax[i1].name : `${ax[i0].name} —${Math.round(t * 100)}%→ ${ax[i1].name}`;
+  ctx.textAlign = 'center'; ctx.fillText(lab(dd.xi0, dd.xi1, dd.tx), I.x + I.w / 2, I.y + I.h + 30);
+  ctx.save(); ctx.translate(L.prev.x + 11, I.y + I.h / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(lab(dd.yi0, dd.yi1, dd.ty), 0, 0); ctx.restore();
+}
+// On release, continue the rotation from the current twisted coordinates into the snapped pair.
+function finishTwist(tw, nx, ny) {
+  if (twistAnim) { cancelAnimationFrame(twistAnim); twistAnim = null; }
+  const finalize = () => { twistAnim = null; P.pair = { x: nx, y: ny }; P.view = fullView(P.pair); P.from = null;
+    rebuildIndex(); buildCellImages(); render(); drawOverlay(); };
+  const sx = tw.fx, sy = tw.fy;
+  if (Math.abs(sx - nx) < 1e-4 && Math.abs(sy - ny) < 1e-4) { finalize(); return; }
+  const t0 = performance.now(), dur = 260;
+  const step = now => {
+    const e = Math.min(1, (now - t0) / dur), k = e < .5 ? 4 * e * e * e : 1 - Math.pow(-2 * e + 2, 3) / 2;
+    tw.fx = sx + (nx - sx) * k; tw.fy = sy + (ny - sy) * k; renderTwist(tw);
+    if (e < 1) twistAnim = requestAnimationFrame(step); else finalize();
+  };
+  twistAnim = requestAnimationFrame(step);
+}
+
+let drag = null, twist = null, twistAnim = null, lastCellBuild = 0, cellTimer = null;
 ovC.addEventListener('mousedown', e => {
   const [px, py] = localXY(e);
-  if (inPlot(px, py)) { drag = { px, py, pan: e.shiftKey, view: P.view.slice(), moved: false }; e.preventDefault(); return; }
-  const L = P.layout, cs = L.cs, ox = L.ox; // click on a small panel
-  for (const p of L.pairs) if (px >= ox + p.i * cs && px < ox + (p.i + 1) * cs && py >= p.j * cs && py < (p.j + 1) * cs) { showPair(p); return; }
+  if (inPlot(px, py)) {
+    if (P.dragMode === 'twist' && !e.shiftKey && !e.altKey) {   // drag the main view to twist toward other dimensions (like the small panels)
+      if (twistAnim) { cancelAnimationFrame(twistAnim); twistAnim = null; }
+      twist = { sx: px, sy: py, fx0: P.pair.x, fy0: P.pair.y, fx: P.pair.x, fy: P.pair.y, target: { x: P.pair.x, y: P.pair.y }, moved: false };
+      e.preventDefault(); return;
+    }
+    const pan = (e.shiftKey || P.dragMode === 'pan') && !e.altKey;   // grab-mode or Shift = pan; ⌥ always adds to selection
+    drag = { px, py, pan, view: P.view.slice(), moved: false, alt: e.altKey,
+      add: e.altKey && !e.shiftKey && P.selCount < P.ds.n ? P.mask.slice() : null };
+    if (pan) ovC.style.cursor = 'grabbing';
+    e.preventDefault(); return; }
+  const L = P.layout, cs = L.cs, ox = L.ox; // grab a small panel: drag to twist/sweep the main view through the dimensions
+  for (const p of L.pairs) if (px >= ox + p.i * cs && px < ox + (p.i + 1) * cs && py >= p.j * cs && py < (p.j + 1) * cs) {
+    if (twistAnim) { cancelAnimationFrame(twistAnim); twistAnim = null; }
+    twist = { sx: px, sy: py, fx0: p.x, fy0: p.y, fx: p.x, fy: p.y, target: { x: p.x, y: p.y }, moved: false };
+    e.preventDefault(); return;   // don't snap yet: a click animates smoothly; a drag starts the twist on first move
+  }
 });
 window.addEventListener('mousemove', e => {
   if (!P.ds) return;
   const [px, py] = localXY(e);
+  if (twist) {
+    const dx = px - twist.sx, dy = py - twist.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) twist.moved = true;
+    const n = P.ds.axes.length, STEP = Math.max(90, P.layout.cs * 1.5);   // pixels per dimension step
+    twist.fx = Math.max(0, Math.min(n - 1, twist.fx0 + dx / STEP));        // horizontal drag sweeps the X dimension
+    twist.fy = Math.max(0, Math.min(n - 1, twist.fy0 + dy / STEP));        // vertical drag sweeps the Y dimension
+    renderTwist(twist); return;
+  }
   if (drag) {
     if (Math.abs(px - drag.px) + Math.abs(py - drag.py) > 3) drag.moved = true;
     if (!drag.moved) return;
@@ -672,7 +1481,7 @@ window.addEventListener('mousemove', e => {
     const I = P.layout.prev.inner, cl = (v, a, b) => Math.max(a, Math.min(b, v));
     const qx = cl(px, I.x, I.x + I.w), qy = cl(py, I.y, I.y + I.h);
     const [x0, y0] = toData(drag.px, drag.py), [x1, y1] = toData(qx, qy);
-    brushSelect(x0, y0, x1, y1); P.highlight = -1; P.pinned = -1;
+    brushSelect(x0, y0, x1, y1, drag.add); P.highlight = -1; P.pinned = -1;
     render(); drawOverlay({ x: Math.min(drag.px, qx), y: Math.min(drag.py, qy), w: Math.abs(qx - drag.px), h: Math.abs(qy - drag.py) });
     // small panels refresh at most every 150 ms while brushing
     const now = performance.now(); clearTimeout(cellTimer);
@@ -683,13 +1492,47 @@ window.addEventListener('mousemove', e => {
     const t0 = performance.now(); const I = P.layout.prev.inner, v = P.view;
     const [x, y] = toData(px, py), rx = 7 / I.w * (v[1] - v[0]), ry = 7 / I.h * (v[3] - v[2]);
     const i = P.index.nearest(x, y, rx, ry, P.mask); P.timings.hover = performance.now() - t0;
-    if (i !== P.hovered) { P.hovered = i; drawOverlay(); if (i >= 0) showHover(i); }
-  } else if (P.hovered >= 0) { P.hovered = -1; drawOverlay(); }
+    const fh = (P.fit !== 'off' && P.fitScreen && distToPolyline(px, py, P.fitScreen) < 6) ? [px, py] : null;   // hover the fit line → show formula
+    const fitChanged = (!!fh !== !!P.fitHover) || (fh && P.fitHover && (fh[0] !== P.fitHover[0] || fh[1] !== P.fitHover[1]));
+    if (P.axisHover) { P.axisHover = null; }
+    if (i !== P.hovered || fitChanged) { const hc = i !== P.hovered; P.hovered = i; P.fitHover = fh; drawOverlay(); if (i >= 0 && hc) { P.lastHovered = i; if (P.infoMode === 'hovered') showInfo(); } }
+  } else {
+    const ah = axisHoverAt(px, py);
+    const changed = (P.hovered >= 0) || P.fitHover || (!!ah !== !!P.axisHover) || (ah && P.axisHover && ah.i !== P.axisHover.i);
+    if (P.hovered >= 0) P.hovered = -1; if (P.fitHover) P.fitHover = null;
+    P.axisHover = ah;
+    if (changed) drawOverlay();
+  }
 });
 window.addEventListener('mouseup', e => {
+  if (twist) {
+    const tw = twist; twist = null;
+    if (!tw.moved) { showPair(tw.target); return; }           // a click = smoothly animate to that pair
+    const nx = Math.round(tw.fx); let ny = Math.round(tw.fy);  // snap each swept axis to its nearest dimension
+    if (nx === ny) ny = nx < P.ds.axes.length - 1 ? nx + 1 : nx - 1;   // avoid a degenerate PCk vs PCk pair
+    finishTwist(tw, nx, ny);      // glide on from the current twisted coordinates into the snapped pair
+    return;
+  }
   if (!drag) return; const d = drag; drag = null;
+  ovC.style.cursor = P.dragMode === 'pan' ? 'grab' : 'crosshair';
   if (!d.moved && !d.pan) {           // click: pin the nearest point, or clear the selection
-    if (P.hovered >= 0) { const i = P.hovered; P.pinned = i; setMask(j => (j === i ? 1 : 0)); showHover(i); $('search_results').textContent = '1 selected'; }
+    if (d.alt) {                      // option-click: toggle this point in/out of a running multiselect
+      if (P.hovered >= 0) { const i = P.hovered;
+        if (P.selCount === P.ds.n) setMask(j => (j === i ? 1 : 0));   // first pick starts a fresh selection
+        else { P.mask[i] ^= 1; gl.setMask(P.mask); P.selCount += P.mask[i] ? 1 : -1; }
+        P.pinned = P.mask[i] ? i : -1; P.highlight = -1;
+        if (P.mask[i]) { P.lastClicked = i; showInfo(); }
+        $('search_results').textContent = P.selCount ? P.selCount + ' selected' : ''; drawLegend();
+      }
+      afterSelection(); return;
+    }
+    if (P.hovered >= 0) { const i = P.hovered;   // box-select: a click toggles the point in/out of the selection (multi-click select)
+      if (P.selCount === P.ds.n) setMask(j => (j === i ? 1 : 0));   // first pick starts a fresh selection
+      else { P.mask[i] ^= 1; gl.setMask(P.mask); P.selCount += P.mask[i] ? 1 : -1; }
+      P.pinned = P.mask[i] ? i : -1; P.highlight = -1;
+      if (P.mask[i]) { P.lastClicked = i; showInfo(); }
+      $('search_results').textContent = P.selCount && P.selCount < P.ds.n ? P.selCount + ' selected' : ''; drawLegend();
+    }
     else { P.pinned = -1; P.highlight = -1; setMask(null); $('search_results').textContent = ''; drawLegend(); }
     afterSelection(); return;
   }
@@ -702,24 +1545,121 @@ ovC.addEventListener('wheel', e => {
 }, { passive: false });
 ovC.addEventListener('dblclick', e => { const [px, py] = localXY(e); if (inPlot(px, py)) { P.view = fullView(P.pair); render(); drawOverlay(); } });
 
-// ---------- search: match dictionaries, not rows ----------
+// Arrow-key navigation among the small multiples (like the original Pcaso).
+window.addEventListener('keydown', e => {
+  if (!P.ds || !P.layout) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+  // typing a letter or number anywhere jumps focus into the search box and starts typing there
+  if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /[A-Za-z0-9]/.test(e.key)) {
+    const si = $('search_input'); si.focus(); si.value += e.key;
+    si.dispatchEvent(new Event('input', { bubbles: true })); e.preventDefault(); return;
+  }
+  const n = P.ds.axes.length - 1;             // grid is n×n, lower triangle incl. diagonal
+  let i = P.pair.x, j = P.pair.y - 1;          // current cell (col i, row j), with i <= j
+  if (e.key === 'ArrowLeft') { if (i > 0) i -= 1; else i = j; }          // first column → wrap to the rightmost (diagonal) of the row
+  else if (e.key === 'ArrowRight') {
+    if (i < j) i += 1;                                  // along the row toward the diagonal
+    else if (j < n - 1) { i += 1; j += 1; }             // on the diagonal → next lower diagonal cell
+    else { i = 0; j = 0; }                              // bottom-right diagonal → wrap to the top mini
+  }
+  else if (e.key === 'ArrowUp') {
+    if (j === 0) { i = n - 1; j = n - 1; }              // top mini → wrap around to the lowest diagonal
+    else { j -= 1; i = Math.min(i, j); }
+  }
+  else if (e.key === 'ArrowDown') { if (j < n - 1) j += 1; else j = i; } // bottom row → wrap to the top (diagonal) of the column
+  else return;
+  e.preventDefault();
+  const pair = P.layout.pairs.find(p => p.i === i && p.j === j);
+  if (pair && (pair.x !== P.pair.x || pair.y !== P.pair.y)) showPair(pair);
+});
+
+// Zoom the main view to fill the array, fading the small multiples out / back in.
+let zoomTimer = null;
+function toggleZoom() {
+  if (!P.ds || !P.layout) return;
+  P.zoomed = !P.zoomed;
+  document.body.classList.toggle('zoomed', P.zoomed);
+  document.body.classList.add('zoom-animating');
+  const ic = document.querySelector('#zoombtn i'); if (ic) ic.className = P.zoomed ? 'fa fa-compress' : 'fa fa-expand';
+  const octx = ovC.getContext('2d'); octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ovC.width, ovC.height);
+  const pad = { l: 50, b: 38, t: 24, r: 10 }, L = P.layout;
+  const I = P.zoomed ? { x: L.ox + pad.l, y: pad.t, w: L.W - L.ox - pad.l - pad.r, h: L.H - pad.t - pad.b }
+                     : L.prev.nestedInner;
+  Object.assign(glC.style, { left: I.x + 'px', top: I.y + 'px', width: I.w + 'px', height: I.h + 'px' });
+  clearTimeout(zoomTimer);
+  zoomTimer = setTimeout(() => {
+    document.body.classList.remove('zoom-animating');
+    computeLayout(); buildCellImages(); render(); drawOverlay();
+  }, 440);
+}
+$('zoombtn').onclick = toggleZoom;
+function setDragMode(m) {   // twist (default) vs box-select vs grab/pan
+  P.dragMode = m;
+  $('tool-twist').classList.toggle('on', m === 'twist');
+  $('tool-select').classList.toggle('on', m === 'select');
+  $('tool-pan').classList.toggle('on', m === 'pan');
+  ovC.style.cursor = m === 'pan' ? 'grab' : 'crosshair';
+  // "clicked" point info only makes sense in box-select mode (where a click pins a point)
+  $('info-clicked').classList.toggle('disabled', m !== 'select');
+  if (m !== 'select' && P.infoMode === 'clicked') setInfoMode('hovered');
+}
+$('tool-twist').onclick = () => setDragMode('twist');
+$('tool-select').onclick = () => setDragMode('select');
+$('tool-pan').onclick = () => setDragMode('pan');
+setDragMode('twist');
+
+// ---------- search: hypatia syntax (comma = OR, && = AND, * ? wildcards, "exact", -exclude) ----------
+function wildcardCore(textLc, patLc) {
+  if (!patLc.includes('*') && !patLc.includes('?')) return textLc.includes(patLc);
+  const rx = new RegExp('^' + patLc.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+  return rx.test(textLc);
+}
+function splitUnion(pattern) { // split on commas not inside double quotes
+  const parts = []; let cur = '', inQ = false;
+  for (const ch of pattern) { if (ch === '"') { inQ = !inQ; cur += ch; } else if (ch === ',' && !inQ) { if (cur.trim()) parts.push(cur.trim()); cur = ''; } else cur += ch; }
+  if (cur.trim()) parts.push(cur.trim()); return parts;
+}
+function fieldMatch(textLc, bodyLc, exact) {
+  if (exact && !bodyLc.includes('*') && !bodyLc.includes('?')) return textLc === bodyLc;
+  return wildcardCore(textLc, bodyLc);
+}
 function search(term, exact) {
-  const t0 = performance.now(), ds = P.ds, q = term.toLowerCase().trim(); if (!q) return null;
-  const hit = s => exact ? s === q : s.includes(q);
-  const catHits = []; // [codes, Uint8Array of matching codes]
-  for (const m of ds.meta) if (m.type === 'cat') { const ok = new Uint8Array(m.labels.length); let any = false;
-    m.lower.forEach((s, c) => { if (hit(s)) { ok[c] = 1; any = true; } }); if (any) catHits.push([m.codes, ok]); }
-  let idTest = null;
-  if (ds.idPrefix) { // synthetic IDs are computable, so test arithmetic instead of building 300k strings
-    const pfx = ds.idPrefix.toLowerCase();
-    if (exact) { const m = q.startsWith(pfx) && /^\d+$/.test(q.slice(pfx.length)) ? parseInt(q.slice(pfx.length), 10) - 1 : -1; idTest = i => i === m; }
-    else idTest = i => ds.id(i).toLowerCase().includes(q);
-  } else idTest = i => hit(String(ds.id(i)).toLowerCase());
-  const nums = ds.meta.filter(m => m.type === 'num'); const qn = +q; const numOk = exact && q !== '' && qn === qn;
+  const t0 = performance.now(), ds = P.ds;
+  const andParts = String(term || '').split('&&').map(s => s.trim()).filter(Boolean).map(splitUnion).filter(a => a.length);
+  if (!andParts.length) return null;
+  const cats = ds.meta.filter(m => m.type === 'cat');
+  const nums = ds.meta.filter(m => m.type === 'num');
+  // compile each clause once: per-cat-column match arrays over labels, + parsed flags
+  const comp = andParts.map(clauses => clauses.map(raw => {
+    const exclude = raw[0] === '-' && raw.length > 1 && !/^".*"$/.test(raw);
+    let body = exclude ? raw.slice(1) : raw;
+    const quoted = /^".*"$/.test(body); if (quoted) body = body.slice(1, -1);
+    const ex = exact || quoted;                       // quotes always mean exact
+    const bodyLc = body.toLowerCase();
+    const catOk = cats.map(m => { const ok = new Uint8Array(m.labels.length);
+      for (let c = 0; c < m.labels.length; c++) ok[c] = (exclude ? m.lower[c].includes(bodyLc) : fieldMatch(m.lower[c], bodyLc, ex)) ? 1 : 0; return ok; });
+    return { exclude, bodyLc, ex, catOk };
+  }));
   const count = setMask(i => {
-    for (const [codes, ok] of catHits) if (ok[codes[i]]) return 1;
-    if (numOk) for (const m of nums) if (m.values[i] === qn) return 1;
-    return idTest(i) ? 1 : 0;
+    const idLc = String(ds.id(i)).toLowerCase();
+    for (const clauses of comp) {                     // every && part must pass
+      let any = false;
+      for (const cl of clauses) {                     // OR within a part
+        let hit;
+        if (cl.exclude) {                             // -value: no field contains value
+          hit = !idLc.includes(cl.bodyLc);
+          if (hit) for (let k = 0; k < cats.length; k++) if (cl.catOk[k][cats[k].codes[i]]) { hit = false; break; }
+        } else {
+          hit = fieldMatch(idLc, cl.bodyLc, cl.ex);
+          if (!hit) for (let k = 0; k < cats.length; k++) if (cl.catOk[k][cats[k].codes[i]]) { hit = true; break; }
+          if (!hit) for (const m of nums) if (fieldMatch(String(m.values[i]), cl.bodyLc, cl.ex)) { hit = true; break; }
+        }
+        if (hit) { any = true; break; }
+      }
+      if (!any) return 0;
+    }
+    return 1;
   });
   P.timings.search = performance.now() - t0;
   return count;
@@ -727,38 +1667,236 @@ function search(term, exact) {
 $('searchform').addEventListener('submit', e => { e.preventDefault();
   const n = search($('search_input').value, $('search_exact').checked); if (n === null) return;
   P.highlight = -1; P.pinned = -1;
-  $('search_results').textContent = `${n.toLocaleString('en-GB')} found · ${P.timings.search.toFixed(1)} ms`; afterSelection(); drawLegend(); });
+  $('search_results').textContent = `${n} found · ${P.timings.search.toFixed(1)} ms`; afterSelection(); drawLegend(); });
 $('search_input').addEventListener('input', () => ($('search_results').textContent = ''));
 
 // ---------- snapshot: composite the three canvases ----------
+function tsNow() {
+  const t = new Date(), p = n => String(n).padStart(2, '0');
+  return `${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`;
+}
+function snapSlug(s) { return String(s).trim().replace(/[^A-Za-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, ''); }
+function snapshotName() {
+  const ds = P.ds;
+  const name = (currentView && currentView.id) || snapSlug((currentView && currentView.title) || '') || 'datascape';
+  const ax = ds ? snapSlug(ds.axes[P.pair.x].name) + '-' + snapSlug(ds.axes[P.pair.y].name) : '';
+  const col = ds && ds.meta[P.colourBy] ? snapSlug(ds.meta[P.colourBy].name) : '';
+  return ['pcaso', name, ax, col, tsNow()].filter(Boolean).join('_') + '.png';
+}
 function snapshotBlob() {
   return new Promise(res => {
-    const L = P.layout, d = P.dpr, out = document.createElement('canvas'); out.width = L.W * d; out.height = L.H * d;
-    const ctx = out.getContext('2d'); ctx.fillStyle = theme.surface; ctx.fillRect(0, 0, out.width, out.height);
-    render(); // WebGL buffer must be read in the same task as the draw
-    ctx.drawImage(splomC, 0, 0); ctx.drawImage(glC, Math.round(L.prev.inner.x * d), Math.round(L.prev.inner.y * d)); ctx.drawImage(ovC, 0, 0);
+    const L = P.layout, d = P.dpr, ds = P.ds, m = ds.meta[P.colourBy];
+    const F = s => `${s * d}px Lato, system-ui, -apple-system, sans-serif`;
+    const pad = 22 * d, legendW = 320 * d, plotW = L.W * d, plotH = L.H * d;
+    const title = (currentView && currentView.title) || $('sitetitle').textContent || 'Datascape';
+    const by = stripHTML((currentView && currentView.by) || SITE.by || '');
+    const caption = (currentView && currentView.caption) || '';
+    const headerH = (34 + (by ? 20 : 0) + (caption ? 22 : 0) + 12) * d;
+    const footerH = 30 * d;
+    const cats = (m && m.type === 'cat')
+      ? [...m.counts.keys()].sort((a, b) => (/^(unknown|na|n\/a|)$/i.test(m.labels[a]) - /^(unknown|na|n\/a|)$/i.test(m.labels[b]))
+          || String(m.labels[a]).localeCompare(String(m.labels[b]), undefined, { numeric: true, sensitivity: 'base' })).slice(0, 60) : [];
+    const metaList = ds.meta.filter(mm => !mm._axis).map(mm => mm.name + (mm.type === 'cat' ? ` (${mm.labels.length})` : ' (numeric)'));
+    const legendH = (44 + cats.length * 18 + (m && m.type === 'num' ? 34 : 0) + 34 + metaList.length * 16) * d;
+    const outW = plotW + legendW, outH = headerH + Math.max(plotH, legendH) + footerH;
+    const out = document.createElement('canvas'); out.width = Math.round(outW); out.height = Math.round(outH);
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = theme.surface; ctx.fillRect(0, 0, out.width, out.height); ctx.textBaseline = 'alphabetic';
+    // header: title / by / caption
+    ctx.fillStyle = theme.ink; ctx.font = F(22); ctx.fillText(title, pad, 30 * d);
+    ctx.fillStyle = theme.ink2; ctx.font = F(13); let hy = 50 * d;
+    if (by) { ctx.fillText('by ' + by, pad, hy); hy += 20 * d; }
+    if (caption) wrapText(ctx, caption, pad, hy, plotW - 2 * pad, 16 * d);
+    // plot (same compositing as the live view)
+    render();
+    const py = headerH;
+    if (!P.zoomed) ctx.drawImage(splomC, 0, py);   // zoomed: main view fills the array, small panels are faded out
+    ctx.drawImage(glC, Math.round(L.prev.inner.x * d), Math.round(py + L.prev.inner.y * d));
+    ctx.drawImage(ovC, 0, py);
+    // right column: colour-by legend + every metadata column
+    let lx = plotW + pad, ly = headerH + 24 * d;
+    ctx.textAlign = 'left'; ctx.fillStyle = theme.ink2; ctx.font = F(11);
+    ctx.fillText(('Color by  ' + (m ? m.name : '')).toUpperCase(), lx, ly); ly += 24 * d;
+    if (m && m.type === 'cat') {
+      ctx.font = F(13); const spal = effectivePalette();
+      for (const c of cats) {
+        ctx.fillStyle = m.slot[c] >= 0 ? spal[m.slot[c]] : theme.other;
+        ctx.beginPath(); ctx.arc(lx + 5 * d, ly - 4 * d, 5 * d, 0, 7); ctx.fill();
+        ctx.fillStyle = theme.ink; ctx.textAlign = 'left'; ctx.fillText(String(m.labels[c] || 'Unknown').slice(0, 34), lx + 16 * d, ly);
+        ctx.fillStyle = theme.ink2; ctx.textAlign = 'right'; ctx.fillText(String(m.counts[c]), outW - pad, ly);
+        ly += 18 * d;
+      }
+      ctx.textAlign = 'left';
+    } else if (m && m.type === 'num') {
+      const g = ctx.createLinearGradient(lx, 0, lx + 200 * d, 0);
+      theme.seq.forEach((c, i) => g.addColorStop(i / (theme.seq.length - 1), c));
+      ctx.fillStyle = g; ctx.fillRect(lx, ly - 10 * d, 200 * d, 10 * d);
+      ctx.fillStyle = theme.ink2; ctx.font = F(12); ctx.fillText(fmt(m.min), lx, ly + 14 * d);
+      ctx.textAlign = 'right'; ctx.fillText(fmt(m.max), lx + 200 * d, ly + 14 * d); ctx.textAlign = 'left'; ly += 34 * d;
+    }
+    ly += 14 * d; ctx.fillStyle = theme.ink2; ctx.font = F(11); ctx.fillText('ALL METADATA COLUMNS', lx, ly); ly += 20 * d;
+    ctx.font = F(12); ctx.fillStyle = theme.ink;
+    for (const name of metaList) { ctx.fillText('• ' + name, lx, ly); ly += 16 * d; }
+    // footer: counts, axes, selection, data credit
+    ctx.fillStyle = theme.ink2; ctx.font = F(11);
+    const sel = (P.selCount != null && P.selCount < ds.n) ? ` · ${P.selCount} of ${ds.n} selected` : '';
+    ctx.fillText(`${ds.n} ${P.unit || 'rows'} × ${ds.axes.length} axes · x: ${ds.axes[P.pair.x].name}  y: ${ds.axes[P.pair.y].name}${sel} · ${tsNow()}`, pad, outH - 10 * d);
     out.toBlob(res, 'image/png');
   });
 }
-$('snapshot').onclick = async () => { const t0 = performance.now(); const b = await snapshotBlob(); P.timings.snapshot = performance.now() - t0;
-  const url = URL.createObjectURL(b); $('snapimg').src = url; $('snapdl').href = url; $('snapdlg').showModal();
-  setStatus(`Snapshot rendered in ${P.timings.snapshot.toFixed(0)} ms`); };
+$('snapshot').onclick = async () => {
+  if (!P.ds) return;
+  try {
+    const t0 = performance.now(); const b = await snapshotBlob(); P.timings.snapshot = performance.now() - t0;
+    const url = URL.createObjectURL(b); $('snapimg').src = url; $('snapdl').href = url; $('snapdl').download = snapshotName(); $('snapdlg').showModal();
+    setStatus(`Snapshot rendered in ${P.timings.snapshot.toFixed(0)} ms`);
+  } catch (err) { setStatus('Snapshot failed: ' + err.message); }
+};
 $('snapclose').onclick = () => $('snapdlg').close();
+
+// ---------- download: the datascape's underlying table (.tsv / .csv) ----------
+// Bundled datascapes stream their original file (decompressing .gz to a real .tsv);
+// a hand-painted CSV with no source URL is re-serialised from the loaded columns.
+function datasetToTSV(ds) {
+  const fmtNum = x => (x === x) ? String(x) : '';
+  const cols = [{ name: ds.idName || 'id', get: i => ds.id(i) }];
+  for (const a of ds.axes) cols.push({ name: a.name, get: i => fmtNum(a.values[i]) });
+  for (const m of ds.meta) {
+    if (m._axis) continue;                                   // axis duplicate — already a column above
+    if (m.type === 'cat') cols.push({ name: m.name, get: i => m.labels[m.codes[i]] ?? '' });
+    else cols.push({ name: m.name, get: i => fmtNum(m.values[i]) });
+  }
+  const lines = new Array(ds.n + 1);
+  lines[0] = cols.map(c => c.name).join('\t');
+  for (let i = 0; i < ds.n; i++) lines[i + 1] = cols.map(c => c.get(i)).join('\t');
+  return lines.join('\n') + '\n';
+}
+$('download').onclick = async () => {
+  const v = currentView;
+  if (!v && !P.ds) return;
+  try {
+    setStatus('Preparing download…');
+    let bytes, isTsv, base;
+    if (v && v.dataUrl) {                                    // bundled: stream the original file
+      const url = [].concat(v.dataUrl)[0];
+      const res = await fetch(url); if (!res.ok) throw new Error('HTTP ' + res.status);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const gz = buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+      bytes = gz ? new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : buf;
+      const head = new TextDecoder().decode(bytes.subarray(0, 2000));
+      isTsv = head.split('\t').length > head.split(',').length;
+      base = snapSlug(v.id || v.title || 'datascape');
+    } else {                                                 // painted: rebuild a TSV from the columns
+      bytes = new TextEncoder().encode(datasetToTSV(P.ds));
+      isTsv = true;
+      base = snapSlug((v && (v.id || v.title)) || 'datascape');
+    }
+    const blob = new Blob([bytes], { type: isTsv ? 'text/tab-separated-values' : 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = base + (isTsv ? '.tsv' : '.csv');
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    setStatus('Downloaded ' + a.download);
+  } catch (e) { setStatus('Download failed: ' + e.message); }
+};
 
 // ---------- loading ----------
 function setStatus(s) { $('status').textContent = s; }
-function load(ds, extraTimings = {}) {
+function pairHasPoints(ds, xi, yi) {
+  const xs = ds.axes[xi].values, ys = ds.axes[yi].values, n = ds.n;
+  const step = Math.max(1, Math.floor(n / 40000));
+  let ok = 0;
+  for (let i = 0; i < n; i += step) {
+    if (xs[i] === xs[i] && ys[i] === ys[i]) { if (++ok >= 40) return true; }
+  }
+  // A handful of PAR sites on chrX/Y is not a usable pair (hap2 is the other sex chrom).
+  return n < 500 && ok > 0;
+}
+function resolvePair(ds, keepPair) {
+  if (keepPair && keepPair.xName && keepPair.yName) {
+    const xi = ds.axes.findIndex(a => a.name === keepPair.xName);
+    const yi = ds.axes.findIndex(a => a.name === keepPair.yName);
+    if (xi >= 0 && yi >= 0 && xi !== yi && pairHasPoints(ds, xi, yi)) return { x: xi, y: yi };
+  }
+  const k = ds.axes.length;
+  for (let y = 1; y < k; y++) for (let x = 0; x < y; x++) if (pairHasPoints(ds, x, y)) return { x, y };
+  return { x: 0, y: Math.min(1, k - 1) };
+}
+// Per-PC magnitude (variance explained): prefer the PCA eigenvalues from the descriptor (true scree —
+// needed for orthonormal eigenvectors like plink's, whose score spread is uniform), else the score
+// variance. Returned normalised to the largest (0..1). This is the PC's magnitude / variance explained —
+// the right notion here, not "loadings" (per-feature coefficients, absent from a scores file).
+function axisMagNorm() {
+  const ds = P.ds; if (!ds) return [];
+  if (!ds._std2) {
+    ds._std2 = ds.axes.map(a => { const v = a.values; let n = 0, s = 0, s2 = 0;
+      for (let i = 0; i < v.length; i++) { const x = v[i]; if (x === x) { n++; s += x; s2 += x * x; } }
+      const m = n ? s / n : 0; return n > 1 ? Math.max(0, s2 / n - m * m) : 0; });
+  }
+  const ev = currentView && Array.isArray(currentView.eigenvalues) ? currentView.eigenvalues : null;
+  // With eigenvalues, map them by PC name (so non-PC axes like Latitude/Longitude get no scree bar);
+  // without eigenvalues, fall back to each axis's score variance.
+  const mag = ds.axes.map((a, i) => {
+    if (ev) { const m = /^PC(\d+)$/.exec(a.name); if (m) { const k = +m[1] - 1; return (k >= 0 && k < ev.length) ? ev[k] : 0; } return 0; }
+    return /^PC\d+$/i.test(a.name) ? ds._std2[i] : 0;   // scree bars only on PC axes (not UMAP/lon/lat/age)
+  });
+  const mx = Math.max(1e-12, ...mag);
+  return mag.map(m => m / mx);
+}
+// Tooltip text for a PC's scree/loading bar: eigenvalue + % of the shown PCs' variance (or score
+// variance when the descriptor carries no eigenvalues). Returns null for non-PC axes (no bar).
+function axisMagInfo(i) {
+  const ds = P.ds; if (!ds || !ds.axes[i]) return null;
+  const rel = axisMagNorm()[i] || 0; if (rel <= 0) return null;
+  const name = ds.axes[i].name;
+  const ev = currentView && Array.isArray(currentView.eigenvalues) ? currentView.eigenvalues : null;
+  const m = /^PC(\d+)$/i.exec(name), k = m ? +m[1] - 1 : -1;
+  const f = x => x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toPrecision(3);
+  if (ev && k >= 0 && k < ev.length) {
+    const sum = ev.reduce((a, b) => a + b, 0);
+    return `${name} · eigenvalue ${f(ev[k])} · ${(100 * ev[k] / sum).toFixed(1)}% of top-${ev.length} variance`;
+  }
+  const v = (ds._std2 && ds._std2[i]) || 0;
+  return `${name} · score variance ${f(v)} · ${(rel * 100).toFixed(0)}% of largest PC`;
+}
+// Which PC axis (if any) the cursor is over: its scree bar or axis label, in the big panel or a
+// small panel. Returns { i, x, y } for the tooltip anchor, else null.
+function axisHoverAt(px, py) {
+  const L = P.layout; if (!L) return null;
+  const I = L.prev.inner;
+  const hit = i => (axisMagInfo(i) ? i : -1);
+  // big panel: bottom margin band → X axis; left margin band → Y axis
+  if (px >= I.x && px <= I.x + I.w && py >= I.y + I.h && py <= I.y + I.h + 34) { const i = hit(P.pair.x); if (i >= 0) return { i, x: px, y: py }; }
+  if (py >= I.y && py <= I.y + I.h && px >= I.x - 34 && px <= I.x) { const i = hit(P.pair.y); if (i >= 0) return { i, x: px, y: py }; }
+  // small panels (SPLOM): bottom row of labels/bars → column axis; left column → row axis
+  if (L.pairs.length > 1) {
+    const cs = L.cs, ox = L.ox, n = P.ds.axes.length - 1;
+    if (py >= n * cs && py <= n * cs + 24 && px >= ox && px <= ox + n * cs) { const c = Math.floor((px - ox) / cs); const i = hit(c); if (i >= 0) return { i, x: px, y: py }; }
+    if (px >= 0 && px <= ox && py >= 0 && py <= n * cs) { const r = Math.floor(py / cs); const i = hit(r + 1); if (i >= 0) return { i, x: px, y: py }; }
+  }
+  return null;
+}
+function load(ds, extraTimings = {}, keepPair = null) {
   const t0 = performance.now();
-  P.ds = ds; P.mask = new Uint8Array(ds.n).fill(1); P.cval = null; P.rgb = null; P.colourBy = 0; P.highlight = -1; P.pinned = -1; P.hovered = -1;
+  P.ds = ds; P.mask = new Uint8Array(ds.n).fill(1); P.cval = null; P.rgb = null; P.colourBy = 0; P.highlight = -1; P.pinned = -1; P.hovered = -1; P.catColor = {}; P.numRange = null; P.lastHovered = -1; P.lastClicked = -1;
   P.binN = 0; P.timings = { ...extraTimings };
+  P.zoomed = false; document.body.classList.remove('zoomed', 'zoom-animating');
+  { const ic = document.querySelector('#zoombtn i'); if (ic) ic.className = 'fa fa-expand'; }
   computeLayout();
   const tu = performance.now(); gl.upload(ds); rebuildColours(); setMask(null); P.timings.gpuUpload = performance.now() - tu;
-  P.pair = { x: 0, y: 1 }; P.view = fullView(P.pair); P.from = null; rebuildIndex();
-  buildCellImages(); render(); gl.sync(); drawOverlay(); drawLegend();
+  P.pair = resolvePair(ds, keepPair); P.view = fullView(P.pair); P.from = null; rebuildIndex();
+  buildCellImages(); render(); gl.sync(); drawOverlay(); drawLegend(); showInfo();
   P.timings.firstPaint = performance.now() - t0 + (extraTimings.generate || 0) + (extraTimings.parse || 0) + (extraTimings.read || 0);
   $('loading').style.display = 'none';
-  setStatus(`${ds.n.toLocaleString('en-GB')} ${P.unit || 'rows'} × ${ds.axes.length} axes · painted in ${P.timings.firstPaint.toFixed(0)} ms`);
+  setStatus('');   // keep the byline clean (no "N individuals × K axes · painted in X ms")
   showTimings();
+  P.clusterKey = '';
+  clusterGen++;   // drop any in-flight clustering worker from the previous datascape
+  // Clustering is heavy; don't silently recompute it for every newly loaded datascape /
+  // chromosome. Reset to off so the user re-selects auto or a k on the new data (saved
+  // views still restore and recompute their cluster setting via applyState).
+  if (P.cluster !== 'off') { P.cluster = 'off'; buildClusterSwitch(); }
+  { const cl = $('clusterstats'); if (cl) cl.textContent = ''; }
 }
 function regenerate() {
   $('loading').style.display = 'flex';
@@ -766,13 +1904,87 @@ function regenerate() {
   setTimeout(() => { const n = +$('rows').value, k = +$('axes').value, t0 = performance.now(); const ds = generateDataset(n, k); load(ds, { generate: performance.now() - t0 }); }, 20);
 }
 $('regen').onclick = regenerate;
+// Painting a new datascape: parse the CSV/TSV, then let the user pick each column's role
+// (axis / ID / metadata / ignore) — the original Pcaso field-picking step — before building it.
+let pendingParse = null;
 $('csv').onchange = async e => {
   const f = e.target.files[0]; if (!f) return; $('loading').style.display = 'flex'; setStatus('Parsing in background…');
-  P.unit = 'rows';
-  try { const t0 = performance.now(); const res = await parseCSVInWorker(f); const tw = performance.now() - t0;
-    const tb = performance.now(); const ds = datasetFromColumns(res);
-    load(ds, { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb });
+  try {
+    const t0 = performance.now(); const res = await parseCSVInWorker(f); res._tw = performance.now() - t0; res._name = f.name;
+    $('loading').style.display = 'none'; setStatus('');
+    openConfig(res);
   } catch (err) { setStatus('Could not load CSV: ' + err.message); $('loading').style.display = 'none'; }
+  e.target.value = '';
+};
+function openConfig(res) {
+  pendingParse = res; const cols = res.cols, n = res.n;
+  let axc = 0, idDone = false;                      // sensible defaults (match the auto rules)
+  res._roles = cols.map(c => {
+    if (c.type === 'num' && !SITE.categorical.test(c.name)) { if (axc < MAX_AXES) { axc++; return 'axis'; } return 'meta'; }
+    if (!idDone && c.type === 'str' && c.labels.length === n) { idDone = true; return 'id'; }
+    if (c.type === 'str' && c.labels.length > MAX_META_CARD) return 'ignore';   // too many distinct values to be a useful category
+    return 'meta';
+  });
+  res._asCat = cols.map(c => c.type === 'num' && SITE.categorical.test(c.name));
+  const box = $('configcols'); box.innerHTML = '';
+  $('configfile').textContent = `${res._name || ''} · ${n.toLocaleString()} rows × ${cols.length} columns`;
+  cols.forEach((c, i) => {
+    const row = document.createElement('div'); row.className = 'cfg-row';
+    const info = c.type === 'num' ? 'numeric' : `${c.labels.length.toLocaleString()} value${c.labels.length === 1 ? '' : 's'}`;
+    const name = document.createElement('span'); name.className = 'cfg-name'; name.title = c.name; name.textContent = c.name;
+    const inf = document.createElement('span'); inf.className = 'cfg-info'; inf.textContent = info;
+    const sel = document.createElement('select'); sel.className = 'cfg-role';
+    for (const [val, lab] of [['axis', 'Axis'], ['meta', 'Metadata'], ['id', 'ID'], ['ignore', 'Ignore']]) {
+      const o = document.createElement('option'); o.value = val; o.textContent = lab;
+      if (val === 'axis' && c.type !== 'num') o.disabled = true;
+      sel.appendChild(o);
+    }
+    sel.value = res._roles[i];
+    const cat = document.createElement('label'); cat.className = 'cfg-cat' + (res._roles[i] === 'meta' && c.type === 'num' ? '' : ' hidden');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = res._asCat[i]; cb.onchange = () => { res._asCat[i] = cb.checked; };
+    cat.appendChild(cb); cat.appendChild(document.createTextNode('as category'));
+    sel.onchange = () => { res._roles[i] = sel.value; cat.classList.toggle('hidden', !(sel.value === 'meta' && c.type === 'num')); validateConfig(); };
+    row.appendChild(name); row.appendChild(inf); row.appendChild(sel); row.appendChild(cat);
+    box.appendChild(row);
+  });
+  validateConfig(); $('paintdlg').close(); $('configdlg').showModal();
+}
+function validateConfig() {
+  const res = pendingParse; if (!res) return;
+  const ax = res._roles.filter(r => r === 'axis').length, idn = res._roles.filter(r => r === 'id').length;
+  const warn = ax < 2 ? 'Pick at least 2 axes.' : ax > MAX_AXES ? `Too many axes — at most ${MAX_AXES} are allowed.` : idn > 1 ? 'Only one ID column.' : '';
+  $('configwarn').textContent = warn; $('configpaint').disabled = !!warn;
+}
+function buildConfigured(res) {
+  const cols = res.cols, n = res.n, roles = res._roles, asCat = res._asCat;
+  const axes = [], meta = []; let id = null, idName = null;
+  cols.forEach((c, i) => {
+    const role = roles[i];
+    if (role === 'ignore') return;
+    if (role === 'id') { id = c.type === 'str' ? (k => c.labels[c.codes[k]]) : (k => String(c.values[k])); idName = c.name; return; }
+    if (role === 'axis' && c.type === 'num') { axes.push({ name: c.name, values: c.values }); return; }
+    if (c.type === 'num' && asCat[i]) {
+      const dict = new Map(), labels = [], codes = new Uint16Array(n);
+      for (let k = 0; k < n; k++) { const s = String(c.values[k]); let j = dict.get(s); if (j === undefined) { j = labels.length; dict.set(s, j); labels.push(s); } codes[k] = j; }
+      meta.push(catColumn(c.name, codes, labels));
+    } else if (c.type === 'num') meta.push(numColumn(c.name, c.values));
+    else meta.push(catColumn(c.name, c.codes.length && c.labels.length < 65536 ? Uint16Array.from(c.codes) : c.codes, c.labels));
+  });
+  if (axes.length < 2) throw new Error('Need at least two axes');
+  return finishDataset({ n, axes, meta, idName: idName || 'Row', id: id || (k => String(k + 1)) });
+}
+$('configclose').onclick = () => { $('configdlg').close(); pendingParse = null; };
+$('configpaint').onclick = () => {
+  const res = pendingParse; if (!res) return; $('configdlg').close();
+  $('loading').style.display = 'flex'; setStatus('Painting…'); P.unit = 'rows';
+  try {
+    const tb = performance.now(); const ds = buildConfigured(res);
+    currentView = null; $('sitetitle').textContent = res._name ? res._name.replace(/\.[^.]+$/, '') : 'Painted datascape';
+    document.title = 'Pcaso · ' + $('sitetitle').textContent; $('siteby').innerHTML = ''; $('caption').textContent = '';
+    load(ds, { read: res.readMs, parse: res.parseMs, workerTotal: res._tw, columns: performance.now() - tb });
+    buildViewSwitch(); buildFitSwitch(); buildClusterSwitch();
+  } catch (err) { setStatus('Could not paint: ' + err.message); $('loading').style.display = 'none'; }
+  pendingParse = null;
 };
 window.addEventListener('resize', () => { if (!P.ds) return; computeLayout(); buildCellImages(); render(); drawOverlay(); });
 
@@ -780,7 +1992,7 @@ window.addEventListener('resize', () => { if (!P.ds) return; computeLayout(); bu
 function showTimings(extra) {
   const t = { ...P.timings, ...(extra || {}) }; const rows = [];
   const add = (label, v, unit = 'ms', dp = 1) => { if (v !== undefined && v === v) rows.push(`<tr><td>${label}</td><td>${typeof v === 'number' ? v.toFixed(dp) : v} ${unit}</td></tr>`); };
-  add('Rows × axes', `${P.ds.n.toLocaleString('en-GB')} × ${P.ds.axes.length}`, '');
+  add('Rows × axes', `${P.ds.n} × ${P.ds.axes.length}`, '');
   add('Small panels', P.layout.pairs.length + ' (+1 large)', '');
   add('Generate data', t.generate); add('Read file (worker)', t.read); add('Parse CSV (worker)', t.parse); add('Build columns', t.columns);
   add('GPU upload + colours', t.gpuUpload); add('Bin indices', t.binIndex); add('Small-panel density images', t.cells);
@@ -830,67 +2042,792 @@ $('bench').onclick = runBenchmark;
 window.runBenchmark = runBenchmark;
 
 // ---------- start ----------
+// Theme: light by default (matching pcaso.io), with a manual light/dark toggle that
+// overrides the OS preference and persists across visits.
+function applyTheme(mode) {
+  document.documentElement.setAttribute('data-theme', mode);
+  try { localStorage.setItem('pcaso-theme', mode); } catch (e) {}
+  detectTheme();
+  if (P.ds) { rebuildColours(); buildCellImages(); render(); drawOverlay(); drawLegend(); }
+}
+(function initTheme() {
+  let saved = null; try { saved = localStorage.getItem('pcaso-theme'); } catch (e) {}
+  const mode = saved || 'light';
+  document.documentElement.setAttribute('data-theme', mode);
+})();
+$('themebtn').addEventListener('click', () =>
+  applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
 detectTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { detectTheme(); if (P.ds) { rebuildColours(); buildCellImages(); render(); drawOverlay(); drawLegend(); } });
-async function fetchView(v) {
-  const urls = [].concat(v.dataUrl); let res = null, lastErr = null; const t0 = performance.now();
-  for (const u of urls) { try { res = await parseCSVInWorker(u); break; } catch (e) { lastErr = e; if (!/HTTP 404/.test(e.message)) break; } }
-  if (!res) throw lastErr;
-  const tw = performance.now() - t0, tb = performance.now();
-  const ds = datasetFromColumns(res);
-  if (v.axisPrefix) ds.axes.forEach((a, i) => (a.name = v.axisPrefix + (i + 1)));
-  v.ds = ds; v.timings = { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb };
+// How many parsed siblings (e.g. chromosomes) to keep resident is NOT a fixed
+// count: a datascape's cost is rows x columns, which swings ~30x between a 85k-row
+// embedding (~10 MB) and a 3.6M-row chromosome (~175 MB). A count safe for the big
+// one wastes the small one and vice-versa, so we keep to an adaptive *byte budget*
+// instead, sized from the tab's heap limit with headroom for the next parse's
+// transient (decompressed text + fresh arrays) and the live view's GPU/index.
+const PARSED_MIN_KEEP = 2;    // always keep current + nearest neighbour (smooth switching)
+const PARSED_MAX_KEEP = 12;   // backstop so tiny datascapes don't retain unbounded siblings
+function parsedBudgetBytes() {
+  const m = (typeof performance !== 'undefined') && performance.memory;
+  const limit = (m && m.jsHeapSizeLimit) ? m.jsHeapSizeLimit : 2 * 1024 * 1024 * 1024;
+  // Target retained parsed-column bytes at ~25% of the heap, clamped to a sane range.
+  return Math.max(256 * 1024 * 1024, Math.min(1.2 * 1024 * 1024 * 1024, limit * 0.25));
 }
-let currentView = null, viewBusy = false;
+let prefetchGen = 0, prefetchAbort = null;
+async function warmDataUrl(url, signal) {
+  const abs = new URL(url, location.href).href;
+  try {
+    const cache = await caches.open(SCAPE_CACHE);
+    if (await cache.match(abs)) return;
+    const res = await fetch(abs, signal ? { signal } : {});
+    if (res.ok) await cache.put(abs, res.clone()).catch(() => {});
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+}
+function siblingList(view) {
+  return view && view.group ? SITE.views.filter(x => x.group === view.group) : [];
+}
+function neighborOrder(fromView) {
+  const sibs = siblingList(fromView);
+  const i = sibs.findIndex(x => x.id === fromView.id);
+  const out = [];
+  for (let d = 1; d < sibs.length; d++) {
+    if (i + d < sibs.length) out.push(sibs[i + d]);
+    if (i - d >= 0) out.push(sibs[i - d]);
+  }
+  return out;
+}
+function pruneParsed(center) {
+  const sibs = siblingList(center);
+  if (!sibs.length) return;
+  const i = sibs.findIndex(x => x.id === center.id);
+  const dist = v => { const j = sibs.findIndex(x => x.id === v.id); return j < 0 ? 999 : Math.abs(j - i); };
+  const held = sibs.filter(v => v.ds);
+  if (held.length <= PARSED_MIN_KEEP) return;
+  const budget = parsedBudgetBytes();
+  const pinned = v => v === center || v === currentView || v.label === 'chr1';
+  // Pinned views first, then nearest siblings. Fill the byte budget; evict the rest.
+  held.sort((a, b) => (pinned(b) - pinned(a)) || (dist(a) - dist(b)));
+  let sum = 0, kept = 0;
+  for (const v of held) {
+    const b = (v.ds && v.ds.bytes) || 0;
+    const fits = kept < PARSED_MIN_KEEP || (kept < PARSED_MAX_KEEP && sum + b <= budget);
+    if (fits || pinned(v)) { sum += b; kept++; }   // always keep pinned, even if over budget
+    else v.ds = null;
+  }
+}
+function markViewsReady() {
+  const box = $('views'); if (!box) return;
+  for (const a of box.querySelectorAll('a[data-view]')) {
+    const v = SITE.views.find(x => x.id === a.dataset.view);
+    a.classList.toggle('ready', !!(v && v.ds));
+    a.classList.toggle('on', !!(currentView && v && v.id === currentView.id));
+    a.title = v && v.ds ? 'ready' : (v && v._fetching ? 'loading…' : '');
+  }
+}
+async function fetchView(v, signal) {
+  if (v.ds) return;
+  if (v._fetching) { await v._fetching; return; }
+  v._fetching = (async () => {
+    const urls = [].concat(v.dataUrl); let res = null, lastErr = null; const t0 = performance.now();
+    for (const u of urls) {
+      try { res = await parseCSVInWorker(u, signal); break; }
+      catch (e) { lastErr = e; if (e && e.name === 'AbortError') throw e; if (!/HTTP 404/.test(e.message)) break; }
+    }
+    if (!res) throw lastErr;
+    const tw = performance.now() - t0, tb = performance.now();
+    const ds = datasetFromColumns(res, { axisMatch: v.axisMatch });
+    if (v.axisPrefix) ds.axes.forEach((a, i) => (a.name = v.axisPrefix + (i + 1)));
+    v.ds = ds; v.timings = { read: res.readMs, parse: res.parseMs, workerTotal: tw, columns: performance.now() - tb };
+    pruneParsed(currentView || v);
+    markViewsReady();
+  })();
+  try { await v._fetching; } finally { v._fetching = null; }
+}
+function stopPrefetch(keep) {
+  prefetchGen++;
+  if (keep && keep._fetching) return;
+  if (prefetchAbort) { prefetchAbort.abort(); prefetchAbort = null; }
+}
+function streamSiblings(fromView) {
+  if (!fromView || !fromView.group) return;
+  const my = ++prefetchGen;
+  if (prefetchAbort) prefetchAbort.abort();
+  const ac = new AbortController();
+  prefetchAbort = ac;
+  const order = neighborOrder(fromView);
+  const pin = siblingList(fromView).find(s => s.label === 'chr1');
+  if (pin && pin !== fromView) {
+    const i = order.indexOf(pin);
+    if (i > 2) { order.splice(i, 1); order.splice(2, 0, pin); }
+  }
+  (async () => {
+    for (const v of order) {
+      if (my !== prefetchGen) return;
+      const u = [].concat(v.dataUrl)[0];
+      if (u) await warmDataUrl(u, ac.signal);
+    }
+    for (const v of order) {
+      if (my !== prefetchGen) return;
+      if (v.ds) continue;
+      try { await fetchView(v, ac.signal); } catch (e) { if (e && e.name === 'AbortError') return; }
+      pruneParsed(currentView || fromView);
+      markViewsReady();
+    }
+  })();
+}
+// The big-panel inner rect (CSS px) a dataset would occupy, matching computeLayout.
+function bigInnerFor(axesLen) {
+  const availW = Math.max(420, window.innerWidth - 300), availH = Math.max(380, window.innerHeight - 62);
+  const sideA = Math.min(availW, availH, 1100), ox = 32, pad = { l: 50, b: 38, t: 24, r: 10 };
+  const n = axesLen - 1, m = Math.floor(n / 2);
+  if (m >= 2) { const cs = (sideA - ox) / n, pdc = Math.max(3, cs * 0.06), s = m * cs, dx = sideA - s;
+    return { x: dx + pdc, y: pad.t, w: s - pdc - pad.r, h: s - pad.t - pdc }; }
+  return { x: pad.l, y: pad.t, w: sideA - pad.l - pad.r, h: sideA - pad.t - pad.b };
+}
+// Smooth cross-embedding morph between row-aligned sibling datascapes (same cells):
+// every point glides from its current position to its position in the target embedding
+// (interpolated in the shader), while the big panel grows/shrinks to the target's and the
+// small multiples fade out — no reflow, no blackout.
+function morphTransition(toDs, dur = 1000) {
+  return new Promise(resolve => {
+    const d = P.dpr;
+    const fromXi = P.pair.x, fromYi = P.pair.y, fromDom = P.view.slice();
+    const toDom = [toDs.axes[0].min, toDs.axes[0].max, toDs.axes[1].min, toDs.axes[1].max];
+    const toSinglePair = (toDs.axes.length - 1) <= 1;   // keep a sibling UMAP at the current (nested) size — no zoom
+    const fromRect = { ...P.layout.prev.inner };
+    const toRect = (toSinglePair && mainViewRect && !P.zoomed)
+      ? { x: mainViewRect.x, y: mainViewRect.y, w: mainViewRect.w, h: mainViewRect.h }
+      : bigInnerFor(toDs.axes.length);
+    // Render into a fixed full-square buffer so the panel stays crisp at any display size.
+    const availW = Math.max(420, window.innerWidth - 300), availH = Math.max(380, window.innerHeight - 62);
+    const sideA = Math.min(availW, availH, 1100), pad = { l: 50, b: 38, t: 24, r: 10 };
+    glC.width = Math.round((sideA - pad.l - pad.r) * d); glC.height = Math.round((sideA - pad.t - pad.b) * d);
+    gl.setMorphTarget(toDs.axes[0].values, toDs.axes[1].values);
+    document.body.classList.add('morphing');
+    const octx = ovC.getContext('2d'); octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ovC.width, ovC.height);
+    const lerp = (a, b, e) => a + (b - a) * e, t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / dur);
+      const e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;   // easeInOutCubic
+      Object.assign(glC.style, {
+        left: lerp(fromRect.x, toRect.x, e) + 'px', top: lerp(fromRect.y, toRect.y, e) + 'px',
+        width: lerp(fromRect.w, toRect.w, e) + 'px', height: lerp(fromRect.h, toRect.h, e) + 'px'
+      });
+      gl.drawMorph({ fromXi, fromYi, dom: toDom, fdom: fromDom, t: e, ptSize: ptSize() });
+      if (t < 1) requestAnimationFrame(step);
+      else { document.body.classList.remove('morphing'); resolve(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+function isSibling(a, b) { return a && b && a.group && a.group === b.group; }
+
+let currentView = null, showGen = 0;
 async function showView(id) {
   const v = SITE.views.find(x => x.id === id) || SITE.views[0];
-  if (viewBusy || v === currentView) return;
-  viewBusy = true;
-  // remember what to carry over: colour column, and the selection by cell ID
-  const prev = currentView && P.ds ? { ds: P.ds, mask: P.mask.slice(), sel: P.selCount, colour: P.ds.meta[P.colourBy] && P.ds.meta[P.colourBy].name } : null;
-  $('loading').style.display = 'flex'; $('loading').textContent = `Loading ${v.label}…`;
-  setStatus('Downloading and parsing in the background…');
+  if (v === currentView && v.ds) return;
+  const gen = ++showGen;
+  stopPrefetch(v);
+  // remember what to carry over: colour column, selected miniview, and the selection by cell ID
+  const prev = currentView && P.ds ? {
+    ds: P.ds, mask: P.mask.slice(), sel: P.selCount,
+    colour: P.ds.meta[P.colourBy] && P.ds.meta[P.colourBy].name,
+    pair: { xName: P.ds.axes[P.pair.x].name, yName: P.ds.axes[P.pair.y].name }
+  } : null;
+  // Keep the current plot on screen while a new chromosome parses — no overlay
+  // that blanks the square. First paint of the session still uses the loader.
+  if (!v.ds && !P.ds) { $('loading').style.display = 'flex'; $('loading').textContent = `Loading ${v.label}…`; }
+  if (!v.ds) setStatus(`Loading ${v.label}…`);
+  markViewsReady();
   try {
     if (!v.ds) await fetchView(v);
   } catch (err) {
-    viewBusy = false;
-    const msg = `Could not load the ${v.label} data (${err.message}). Add ${[].concat(v.dataUrl)[1]} to the repository (see README).`;
+    if (gen !== showGen) return;
+    const msg = location.protocol === 'file:'
+      ? `Pcaso needs its local server to load bundled datascapes. Start it — double-click pcaso.command (macOS) or run “python3 server.py” — then open http://127.0.0.1:3001/. Opening index.html directly can’t fetch local files. (You can still use “Paint” to load a .csv/.tsv by hand.)`
+      : `Could not load the ${v.label} data (${err.message}).`;
     if (P.ds) { $('loading').style.display = 'none'; setStatus(msg); history.replaceState(null, '', currentView ? '#' + currentView.id : location.pathname); }
     else { $('loading').textContent = msg; setStatus(''); }
     return;
   }
-  currentView = v; P.unit = SITE.unit;
-  load(v.ds, v.timings);
-  $('sitetitle').textContent = v.title; document.title = v.title;
-  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v.id)));
+  if (gen !== showGen) return;   // a later click won
+  // If this is a row-aligned sibling embedding (same cells), morph the points first.
+  if (isSibling(currentView, v) && P.ds && v.ds !== P.ds && v.ds.n === P.ds.n) {
+    setStatus(`Morphing to ${v.label}…`);
+    await morphTransition(v.ds);
+    if (gen !== showGen) return;
+  }
+  currentView = v; P.unit = v.unit || SITE.unit;
+  load(v.ds, v.timings, prev && prev.pair);
+  $('sitetitle').textContent = v.title; document.title = 'Pcaso · ' + v.title;
+  const by = v.by || SITE.by;
+  $('siteby').innerHTML = by ? 'by ' + by : '';
+  $('caption').textContent = v.caption || '';
+  buildViewSwitch(); buildFitSwitch(); buildClusterSwitch();   // sibling views + fit / cluster controls
   if (prev) {
     const ci = v.ds.meta.findIndex(m => m.name === prev.colour);
     if (ci >= 0) { P.colourBy = ci; rebuildColours(); }
     if (prev.sel < prev.ds.n) {
       const index = new Map(); for (let i = 0; i < v.ds.n; i++) index.set(v.ds.id(i), i);
-      const next = new Uint8Array(v.ds.n);
-      for (let j = 0; j < prev.ds.n; j++) if (prev.mask[j]) { const i = index.get(prev.ds.id(j)); if (i !== undefined) next[i] = 1; }
-      const n = setMask(i => next[i]);
-      $('search_results').textContent = `${n.toLocaleString('en-GB')} selected, carried over from the previous view`;
+      const next = new Uint8Array(v.ds.n); let mapped = 0;
+      for (let j = 0; j < prev.ds.n; j++) if (prev.mask[j]) { const i = index.get(prev.ds.id(j)); if (i !== undefined) { next[i] = 1; mapped++; } }
+      if (mapped) {
+        const n = setMask(i => next[i]);
+        $('search_results').textContent = `${n} selected, carried over from the previous view`;
+      }
     }
     afterSelection(); drawLegend();
   }
   if (location.hash !== '#' + v.id) history.replaceState(null, '', '#' + v.id);
-  viewBusy = false;
+  streamSiblings(v);
 }
 function buildViewSwitch() {
-  const box = $('views');
-  for (const v of SITE.views) {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = v.label; b.dataset.view = v.id;
-    b.setAttribute('aria-pressed', 'false'); b.onclick = () => showView(v.id); box.appendChild(b);
+  // Only sibling embeddings of the current datascape (same group) — the PC/UMAP views
+  // belong to one dataset, not every datascape. Cross-datascape browsing is the Gallery.
+  const box = $('views'); box.innerHTML = '';
+  const g = currentView && currentView.group;
+  const sibs = g ? SITE.views.filter(v => v.group === g) : [];
+  if (sibs.length < 2) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const lab = document.createElement('span'); lab.className = 'vlabel'; lab.textContent = 'View'; box.appendChild(lab);
+  for (const v of sibs) {
+    const a = document.createElement('a'); a.textContent = v.label; a.href = '#'; a.dataset.view = v.id;
+    a.className = (currentView && v.id === currentView.id) ? 'on' : (v.ds ? 'ready' : '');
+    a.title = v.ds ? 'ready' : (v._fetching ? 'loading…' : '');
+    a.onclick = e => { e.preventDefault(); showView(v.id); }; box.appendChild(a);
   }
-  if (SITE.views.length < 2) box.style.display = 'none';
 }
+function buildFitSwitch() {
+  const box = $('fit'); if (!box) return;
+  box.innerHTML = '';
+  const lab = document.createElement('span'); lab.className = 'vlabel'; lab.textContent = 'Fit'; box.appendChild(lab);
+  for (const m of FIT_MODES) {
+    const a = document.createElement('a'); a.textContent = m.label; a.href = '#';
+    a.className = P.fit === m.id ? 'on' : '';
+    a.onclick = e => { e.preventDefault(); P.fit = m.id; P.fitKey = ''; buildFitSwitch(); drawOverlay(); };
+    box.appendChild(a);
+    if (m.id === 'linear') {   // origin-anchor sits right after 'linear' — it only affects the linear line
+      const oc = document.createElement('label'); oc.className = 'fitopt';
+      oc.title = 'Force the linear fit through the origin (0, 0)';
+      oc.style.opacity = P.fit === 'linear' ? '1' : '.4';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = P.fitOrigin; cb.disabled = P.fit !== 'linear';
+      cb.onchange = () => { P.fitOrigin = cb.checked; P.fitKey = ''; drawOverlay(); };
+      oc.appendChild(cb); oc.appendChild(document.createTextNode('origin')); box.appendChild(oc);
+    }
+  }
+  const fc = document.createElement('label'); fc.className = 'fitopt';
+  fc.title = 'Fit only the currently selected points (color-by value, brush, search, …). Off = fit every point with both values.';
+  fc.style.opacity = P.fit !== 'off' ? '1' : '.4';
+  const fcb = document.createElement('input'); fcb.type = 'checkbox'; fcb.checked = P.fitFiltered; fcb.disabled = P.fit === 'off';
+  fcb.onchange = () => { P.fitFiltered = fcb.checked; P.fitKey = ''; drawOverlay(); };
+  fc.appendChild(fcb); fc.appendChild(document.createTextNode('filtered only')); box.appendChild(fc);
+}
+function buildClusterSwitch() {
+  const box = $('cluster'); if (!box) return;
+  box.innerHTML = '';
+  const lab = document.createElement('span'); lab.className = 'vlabel'; lab.textContent = 'Cluster'; box.appendChild(lab);
+  const modes = [{ id: 'off', label: 'off' }, { id: 'auto', label: 'auto' }].concat(CLUSTER_K.map(k => ({ id: k, label: String(k) })));
+  for (const m of modes) {
+    const a = document.createElement('a'); a.textContent = m.label; a.href = '#';
+    a.className = String(P.cluster) === String(m.id) ? 'on' : '';
+    a.onclick = e => { e.preventDefault(); P.cluster = m.id; P.clusterKey = ''; buildClusterSwitch(); scheduleCluster(); };
+    box.appendChild(a);
+  }
+  const fc = document.createElement('label'); fc.className = 'fitopt';
+  fc.title = 'Cluster only the currently selected points. Off = every loaded point.';
+  fc.style.opacity = P.cluster !== 'off' ? '1' : '.4';
+  const fcb = document.createElement('input'); fcb.type = 'checkbox'; fcb.checked = P.clusterFiltered; fcb.disabled = P.cluster === 'off';
+  fcb.onchange = () => { P.clusterFiltered = fcb.checked; P.clusterKey = ''; scheduleCluster(); };
+  fc.appendChild(fcb); fc.appendChild(document.createTextNode('filtered only')); box.appendChild(fc);
+}
+function clusterCacheKey() {
+  const ds = P.ds;
+  const ax = ds ? ds.axes.map(a => a.name).join(',') : '';
+  return (ds ? ds.n : 0) + ':' + ax + ':' + P.cluster + ':' + (P.clusterFiltered ? P.selGen : 'all');
+}
+function applyClusterMeta(col) {
+  const ds = P.ds; if (!ds) return;
+  const old = ds.meta.findIndex(m => m._cluster);
+  const wasCluster = old >= 0 && P.colourBy === old;
+  if (old >= 0) {
+    ds.meta.splice(old, 1);
+    if (P.colourBy > old) P.colourBy--;
+  }
+  if (col) { ds.meta.push(col); P.colourBy = ds.meta.length - 1; }
+  else if (wasCluster) P.colourBy = 0;
+  P.cval = null;
+  rebuildColours(); drawLegend(); buildCellImages(); render();
+}
+function makeClusterColumn(codes, k) {
+  const labels = []; for (let i = 0; i < k; i++) labels.push(String(i + 1));
+  labels.push('—');
+  const m = catColumn('cluster', codes, labels);
+  m._cluster = true;
+  const counts = new Uint32Array(labels.length);
+  for (let i = 0; i < codes.length; i++) counts[codes[i]]++;
+  m.counts = counts;
+  m.slot = new Int16Array(labels.length).fill(-1);
+  for (let c = 0; c < k; c++) m.slot[c] = c % MAX_CAT;
+  m.lower = labels.map(s => String(s).toLowerCase());
+  return m;
+}
+// k-means++ on the loaded datascape's plot axes (each z-scored). Missing values
+// are filled with that axis's mean. A 5% trim of the farthest points keeps
+// outliers from dragging the centres. Residual is within-cluster SSE in z-units.
+function kmeansFit(z, n, D, k, opts) {
+  const o = opts || {}, rnd = mulberry32(1 + k * 10007 + D * 17);
+  const iters = o.iters || 20, trim = !!o.trim;
+  const cx = new Float32Array(k * D);
+  const dist2 = (i, c) => {
+    let s = 0; const a = i * D, b = c * D;
+    for (let d = 0; d < D; d++) { const e = z[a + d] - cx[b + d]; s += e * e; }
+    return s;
+  };
+  const addPlusPlus = startC => {
+    const d2 = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      let bd = Infinity;
+      for (let j = 0; j < startC; j++) { const dist = dist2(i, j); if (dist < bd) bd = dist; }
+      d2[i] = bd; sum += bd;
+    }
+    let t = rnd() * (sum || 1), pick = n - 1;
+    for (let i = 0; i < n; i++) { t -= d2[i]; if (t <= 0) { pick = i; break; } }
+    for (let d = 0; d < D; d++) cx[startC * D + d] = z[pick * D + d];
+  };
+  if (o.fromExact && o.fromExact.length === k * D) cx.set(o.fromExact);
+  else if (o.from && o.from.length === (k - 1) * D) {
+    cx.set(o.from); addPlusPlus(k - 1);
+  } else {
+    const i0 = (rnd() * n) | 0;
+    for (let d = 0; d < D; d++) cx[d] = z[i0 * D + d];
+    for (let c = 1; c < k; c++) addPlusPlus(c);
+  }
+  const assign = new Int32Array(n);
+  for (let iter = 0; iter < iters; iter++) {
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      let bd = Infinity, bc = 0;
+      for (let c = 0; c < k; c++) { const dist = dist2(i, c); if (dist < bd) { bd = dist; bc = c; } }
+      if (assign[i] !== bc) { assign[i] = bc; moved++; }
+    }
+    const sum = new Float64Array(k * D), cnt = new Float64Array(k);
+    for (let i = 0; i < n; i++) {
+      const c = assign[i]; cnt[c]++;
+      const a = i * D, b = c * D; for (let d = 0; d < D; d++) sum[b + d] += z[a + d];
+    }
+    for (let c = 0; c < k; c++) {
+      if (cnt[c]) { const b = c * D; for (let d = 0; d < D; d++) cx[b + d] = sum[b + d] / cnt[c]; }
+      else { const j = (rnd() * n) | 0; for (let d = 0; d < D; d++) cx[c * D + d] = z[j * D + d]; }
+    }
+    if (iter > 2 && !moved) break;
+  }
+  if (trim) {
+    const dist = new Float32Array(n);
+    for (let i = 0; i < n; i++) dist[i] = dist2(i, assign[i]);
+    const order = Array.from({ length: n }, (_, i) => i);
+    order.sort((a, b) => dist[a] - dist[b]);
+    const keep = Math.max(k * 8, (n * 0.95) | 0);
+    const sum = new Float64Array(k * D), cnt = new Float64Array(k);
+    for (let t = 0; t < keep; t++) {
+      const i = order[t], c = assign[i]; cnt[c]++;
+      const a = i * D, b = c * D; for (let d = 0; d < D; d++) sum[b + d] += z[a + d];
+    }
+    for (let c = 0; c < k; c++) if (cnt[c]) { const b = c * D; for (let d = 0; d < D; d++) cx[b + d] = sum[b + d] / cnt[c]; }
+  }
+  let sse = 0;
+  for (let i = 0; i < n; i++) {
+    let bd = Infinity, bc = 0;
+    for (let c = 0; c < k; c++) { const distc = dist2(i, c); if (distc < bd) { bd = distc; bc = c; } }
+    assign[i] = bc; sse += bd;
+  }
+  return { cx, sse };
+}
+// Simplified silhouette: per point, (distance to nearest *other* centroid − distance to
+// own centroid) / max, averaged, in [-1, 1]. O(n*k*D) — reuses k-means centroids, no
+// pairwise blow-up — so it can score every k live. Higher = better-separated.
+function simplifiedSilhouette(z, n, D, cx, k) {
+  if (k < 2) return -1;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    let d0 = Infinity, d1 = Infinity; const a = i * D;
+    for (let c = 0; c < k; c++) {
+      let s = 0; const b = c * D;
+      for (let d = 0; d < D; d++) { const e = z[a + d] - cx[b + d]; s += e * e; }
+      if (s < d0) { d1 = d0; d0 = s; } else if (s < d1) d1 = s;
+    }
+    const ai = Math.sqrt(d0), bi = Math.sqrt(d1), mx = Math.max(ai, bi);
+    sum += mx > 0 ? (bi - ai) / mx : 0;
+  }
+  return sum / n;
+}
+// True silhouette on a small subsample (pairwise, O(ns^2*D)) — the costly refine used only
+// to pick among the top simplified-silhouette candidates. Points are assigned to centroids.
+function trueSilhouette(zs, ns, D, cx, k) {
+  if (k < 2 || ns < k + 1) return -1;
+  const asg = new Int32Array(ns), cnt = new Float64Array(k);
+  for (let i = 0; i < ns; i++) {
+    let bd = Infinity, bc = 0; const a = i * D;
+    for (let c = 0; c < k; c++) { let s = 0; const b = c * D; for (let d = 0; d < D; d++) { const e = zs[a + d] - cx[b + d]; s += e * e; } if (s < bd) { bd = s; bc = c; } }
+    asg[i] = bc; cnt[bc]++;
+  }
+  const sumC = new Float64Array(k);
+  let sSum = 0, valid = 0;
+  for (let i = 0; i < ns; i++) {
+    sumC.fill(0); const ai = i * D;
+    for (let j = 0; j < ns; j++) {
+      if (j === i) continue;
+      let s = 0; const aj = j * D;
+      for (let d = 0; d < D; d++) { const e = zs[ai + d] - zs[aj + d]; s += e * e; }
+      sumC[asg[j]] += Math.sqrt(s);
+    }
+    const ci = asg[i];
+    if (cnt[ci] <= 1) continue;                        // singleton: silhouette undefined, skip
+    const a = sumC[ci] / (cnt[ci] - 1);
+    let b = Infinity;
+    for (let c = 0; c < k; c++) { if (c === ci || cnt[c] === 0) continue; const mb = sumC[c] / cnt[c]; if (mb < b) b = mb; }
+    if (b === Infinity) continue;
+    const mx = Math.max(a, b);
+    sSum += mx > 0 ? (b - a) / mx : 0; valid++;
+  }
+  return valid ? sSum / valid : -1;
+}
+// Pure clustering core — serialised into the Web Worker below, and reused verbatim as a
+// main-thread fallback where workers are unavailable. `raw` holds the valid points' axis
+// values (NaN allowed) packed row-major m x D; standardisation, k selection (silhouette),
+// polish and the full per-point assignment all happen here. Returns { codes, k, silhouette, rms }.
+function clusterCompute(raw, m, D, subN, mode, kMin, kMax) {
+  const mean = new Float64Array(D), sd = new Float64Array(D), cnt = new Float64Array(D);
+  for (let t = 0; t < m; t++) { const o = t * D; for (let d = 0; d < D; d++) { const v = raw[o + d]; if (v === v) { mean[d] += v; cnt[d]++; } } }
+  for (let d = 0; d < D; d++) mean[d] = cnt[d] ? mean[d] / cnt[d] : 0;
+  for (let t = 0; t < m; t++) { const o = t * D; for (let d = 0; d < D; d++) { const v = raw[o + d]; if (v === v) { const e = v - mean[d]; sd[d] += e * e; } } }
+  for (let d = 0; d < D; d++) sd[d] = Math.sqrt(sd[d] / (cnt[d] || 1)) || 1;
+  const sN = Math.min(m, subN), step = m / sN, z = new Float32Array(sN * D);
+  for (let s = 0; s < sN; s++) { const src = ((s * step) | 0) * D, dst = s * D; for (let d = 0; d < D; d++) { const v = raw[src + d]; z[dst + d] = (v === v) ? (v - mean[d]) / sd[d] : 0; } }
+  const auto = mode === 'auto', kHi = Math.min(kMax, sN);
+  const tryK = [];
+  if (auto) { for (let k = kMin; k <= kHi; k++) tryK.push(k); }
+  else { const kk = mode | 0; if (kk >= kMin && kk <= kHi) tryK.push(kk); }
+  let best = null, from = null;
+  const scored = [];
+  for (const k of tryK) {
+    const r = kmeansFit(z, sN, D, k, { from: auto ? from : null, iters: from ? 8 : 20, trim: false });
+    from = r.cx;
+    const score = auto ? simplifiedSilhouette(z, sN, D, r.cx, k) : 0;
+    const cand = { k, cx: r.cx, sse: r.sse, score };
+    scored.push(cand);
+    if (!best || score > best.score) best = cand;
+  }
+  if (!best) return { codes: new Uint16Array(m), k: 0, silhouette: null, rms: 0 };
+  if (auto && scored.length > 1) {
+    const top = scored.slice().sort((a, b) => b.score - a.score).filter((c, i) => i === 0 || c.score >= best.score - 0.03).slice(0, 3);
+    if (top.length > 1) {
+      const nsub = Math.min(sN, 1200), stride = sN / nsub, zs = new Float32Array(nsub * D);
+      for (let s = 0; s < nsub; s++) { const src = ((s * stride) | 0) * D, dst = s * D; for (let d = 0; d < D; d++) zs[dst + d] = z[src + d]; }
+      let bestTrue = null;
+      for (const c of top) { const ts = trueSilhouette(zs, nsub, D, c.cx, c.k); if (!bestTrue || ts > bestTrue.ts) bestTrue = { c, ts }; }
+      if (bestTrue) { best = bestTrue.c; best.trueSil = bestTrue.ts; }
+    }
+  }
+  const pol = kmeansFit(z, sN, D, best.k, { fromExact: best.cx, iters: 8, trim: true });
+  const cx = pol.cx, k = best.k, codes = new Uint16Array(m), row = new Float32Array(D);
+  let sseAll = 0;
+  for (let t = 0; t < m; t++) {
+    const o = t * D;
+    for (let d = 0; d < D; d++) { const v = raw[o + d]; row[d] = (v === v) ? (v - mean[d]) / sd[d] : 0; }
+    let bd = Infinity, bc = 0;
+    for (let c = 0; c < k; c++) { let s = 0; const p = c * D; for (let d = 0; d < D; d++) { const e = row[d] - cx[p + d]; s += e * e; } if (s < bd) { bd = s; bc = c; } }
+    codes[t] = bc; sseAll += bd;
+  }
+  const rms = Math.sqrt(sseAll / m / D);
+  const silhouette = auto ? (best.trueSil != null ? best.trueSil : best.score) : null;
+  return { codes, k, silhouette, rms };
+}
+// Serialise the pure functions into a blob Worker (same trick as the CSV parser) so a
+// large clustering job runs off the main thread and never freezes the UI.
+const clusterWorkerSrc = 'const mulberry32 = ' + mulberry32.toString()
+  + ';\nconst kmeansFit = ' + kmeansFit.toString()
+  + ';\nconst simplifiedSilhouette = ' + simplifiedSilhouette.toString()
+  + ';\nconst trueSilhouette = ' + trueSilhouette.toString()
+  + ';\nconst clusterCompute = ' + clusterCompute.toString()
+  + ';\nself.onmessage = (e) => { const d = e.data; try { const out = clusterCompute(d.raw, d.m, d.D, d.subN, d.mode, d.kMin, d.kMax); self.postMessage(out, [out.codes.buffer]); } catch (err) { self.postMessage({ error: String(err && err.message || err) }); } };';
+let clusterGen = 0, clusterWorker = null;
+function clusterInWorker(payload) {
+  return new Promise((resolve, reject) => {
+    let w;
+    try { w = new Worker(URL.createObjectURL(new Blob([clusterWorkerSrc], { type: 'text/javascript' }))); }
+    catch (_) {                                   // workers blocked → run on the main thread (raw still intact)
+      try { resolve(clusterCompute(payload.raw, payload.m, payload.D, payload.subN, payload.mode, payload.kMin, payload.kMax)); } catch (e) { reject(e); }
+      return;
+    }
+    if (clusterWorker) { try { clusterWorker.terminate(); } catch (_) {} }   // cancel any in-flight (now stale) job
+    clusterWorker = w;
+    const done = () => { if (clusterWorker === w) clusterWorker = null; try { w.terminate(); } catch (_) {} };
+    w.onmessage = ev => { done(); (ev.data && ev.data.error) ? reject(new Error(ev.data.error)) : resolve(ev.data); };
+    w.onerror = () => { done(); reject(new Error('cluster worker failed')); };
+    w.postMessage(payload, [payload.raw.buffer]);
+  });
+}
+function runCluster() {
+  const lab = $('clusterstats');
+  if (!P.ds || P.cluster === 'off') {
+    clusterGen++;                 // invalidate any in-flight worker result
+    P.clusterKey = clusterCacheKey(); P.clusterStats = null;
+    applyClusterMeta(null);
+    if (lab) lab.textContent = '';
+    return;
+  }
+  const key = clusterCacheKey();
+  if (key === P.clusterKey && P.ds.meta.some(m => m._cluster)) return;
+  const axes = P.ds.axes, D = axes.length, n = P.ds.n;
+  const useSel = P.clusterFiltered && P.selCount < n;
+  const idx = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) {
+    if (useSel && !P.mask[i]) continue;
+    let any = false;
+    for (let d = 0; d < D; d++) { const v = axes[d].values[i]; if (v === v) { any = true; break; } }
+    if (any) idx[m++] = i;
+  }
+  if (m < 8) {
+    clusterGen++;
+    P.clusterKey = key; P.clusterStats = null;
+    applyClusterMeta(null);
+    if (lab) lab.textContent = 'too few points';
+    return;
+  }
+  // Pack the valid points' axis values (one main-thread pass) and cluster off-thread so a
+  // multi-million-point job never freezes the UI. A generation tag drops any stale result
+  // if the user switches view / selection before this worker returns.
+  const raw = new Float32Array(m * D);
+  for (let t = 0; t < m; t++) { const i = idx[t], o = t * D; for (let d = 0; d < D; d++) raw[o + d] = axes[d].values[i]; }
+  const subN = Math.min(m, 32768);
+  const mode = P.cluster === 'auto' ? 'auto' : (P.cluster | 0);
+  const gen = ++clusterGen;
+  if (lab) lab.textContent = 'Clustering…';
+  clusterInWorker({ raw, m, D, subN, mode, kMin: CLUSTER_K_MIN, kMax: CLUSTER_K_MAX }).then(res => {
+    if (gen !== clusterGen || !P.ds || P.ds.n !== n) return;     // superseded, or the dataset changed underneath
+    if (!res || !res.k) { if (lab) lab.textContent = 'too few points'; return; }
+    const k = res.k, codes = new Uint16Array(n).fill(k);          // filtered / invalid points share the trailing '—' slot
+    for (let t = 0; t < m; t++) codes[idx[t]] = res.codes[t];
+    applyClusterMeta(makeClusterColumn(codes, k));
+    const auto = mode === 'auto', sil = res.silhouette;
+    P.clusterStats = { k, n: m, rms: res.rms, D, auto, silhouette: sil };
+    P.clusterKey = key;
+    if (lab) {
+      lab.textContent = (auto ? 'auto k = ' : 'k = ') + k
+        + (sil != null && sil === sil ? ' · silhouette ' + sil.toFixed(2) : '')
+        + ' · residual ' + res.rms.toFixed(2) + ' σ · ' + D + ' axes · ' + m.toLocaleString() + ' points';
+      lab.title = 'k-means++ on all plot axes of the loaded datascape, each scaled to unit variance. Missing values use that axis’s mean. auto searches k = 2…20 (warm-start) and keeps the k with the highest simplified silhouette (per-point separation between its own and its nearest-other cluster centroid), then confirms among the top candidates with a true pairwise silhouette on a subsample. Runs in a Web Worker so it never blocks the UI. Centres ignore the farthest 5% of points.';
+    }
+  }).catch(err => { if (gen === clusterGen && lab) lab.textContent = 'cluster failed: ' + err.message; });
+}
+let clusterTimer = null;
+function scheduleCluster() {
+  clearTimeout(clusterTimer);
+  if (P.cluster === 'off') { runCluster(); return; }
+  const lab = $('clusterstats'); if (lab) lab.textContent = 'Clustering…';
+  clusterTimer = setTimeout(runCluster, 40);
+}
+
+// Default gallery thumbnail: render the datascape's main 1-vs-2 plot (PC1×PC2 / UMAP1×UMAP2).
+async function makeThumb(v) {
+  if (v._thumb) return v._thumb;
+  if (v.thumbnail) {
+    try {
+      const r = await fetch(v.thumbnail);
+      if (r.ok) { v._thumb = v.thumbnail; return v._thumb; }
+    } catch (_) {}
+  }
+  if (!v.ds) { try { await fetchView(v); } catch (_) { return null; } }
+  const ds = v.ds; if (!ds || ds.axes.length < 2) return null;
+  const S = 240, c = document.createElement('canvas'); c.width = S; c.height = S;   // square, no distortion
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = theme.surface; ctx.fillRect(0, 0, S, S);   // themed backdrop so the whole square fits (and reads in dark mode)
+  const ax = ds.axes[0], ay = ds.axes[1], xs = ax.values, ys = ay.values;
+  // frame the WHOLE PC1×PC2 cloud to its actual extent, centred with a clean margin on every side
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < ds.n; i++) { const x = xs[i], y = ys[i]; if (x === x && y === y) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  if (!(x1 > x0)) { x0 -= 0.5; x1 += 0.5; } if (!(y1 > y0)) { y0 -= 0.5; y1 += 0.5; }
+  const mgn = Math.round(S * 0.09), spx = (x1 - x0) || 1, spy = (y1 - y0) || 1;
+  const sx = x => mgn + (x - x0) / spx * (S - 2 * mgn);
+  const sy = y => (S - mgn) - (y - y0) / spy * (S - 2 * mgn);
+  const m = ds.meta.find(mm => mm.type === 'cat'), cat = theme.cat;
+  ctx.globalAlpha = 0.55;
+  const step = Math.max(1, Math.floor(ds.n / 12000));   // subsample big datascapes for a fast thumbnail
+  for (let i = 0; i < ds.n; i += step) {
+    const x = xs[i], y = ys[i]; if (x !== x || y !== y) continue;
+    if (m) { const s = m.slot[m.codes[i]]; ctx.fillStyle = s >= 0 ? cat[s] : theme.other; } else ctx.fillStyle = cat[0];
+    ctx.fillRect(sx(x), sy(y), 2, 2);
+  }
+  v._thumb = c.toDataURL('image/png');
+  return v._thumb;
+}
+// One gallery card per datascape. Chromosome (and other sibling) views that share
+// a group are one painting — the view bar switches chroms, the gallery does not
+// list each chrom as its own datascape.
+function galleryTitle(v, sibs) {
+  const named = (sibs || []).find(s => s.groupTitle);
+  if (named) return named.groupTitle;
+  if (sibs && sibs.length > 1) {
+    const t = (v.title || '').replace(/\s*·\s*chr[0-9XYM]+$/i, '').trim();
+    if (t) return t;
+  }
+  return v.title || v.label;
+}
+function galleryCaption(v, sibs) {
+  const named = (sibs || []).find(s => s.groupCaption);
+  if (named) return named.groupCaption;
+  if (sibs && sibs.length > 1) {
+    const chroms = sibs.map(s => s.label).filter(l => /^chr/i.test(l || ''));
+    if (chroms.length === sibs.length) {
+      return chroms.length + ' chromosomes (' + chroms[0] + '–' + chroms[chroms.length - 1]
+        + '). Switch chromosome in the view bar.';
+    }
+  }
+  return v.caption || '';
+}
+function galleryOpenView(sibs) {
+  return sibs.find(s => s.label === 'chr1' || /(^|-)chr1$/i.test(s.id)) || sibs[0];
+}
+function buildGallery() {
+  const grid = $('gallerygrid'); grid.innerHTML = '';
+  const seen = new Set();
+  for (const v of SITE.views) {
+    if (v.hidden) continue;   // reachable as a view-switch sibling / by hash, but no standalone gallery card
+    let sibs = [v], open = v;
+    if (v.group) {
+      if (seen.has(v.group)) continue;
+      seen.add(v.group);
+      sibs = SITE.views.filter(x => x.group === v.group);
+      open = galleryOpenView(sibs);
+    }
+    const title = galleryTitle(open, sibs);
+    const caption = galleryCaption(open, sibs);
+    const card = document.createElement('button'); card.type = 'button'; card.className = 'gcard';
+    const thumb = document.createElement('div'); thumb.className = 'gthumb';
+    makeThumb(open).then(u => { if (u) thumb.style.backgroundImage = 'url(' + u + ')'; });
+    const by = open.by || SITE.by;
+    const body = document.createElement('div'); body.className = 'gbody';
+    body.innerHTML = '<div class="gtitle">' + esc(title) + '</div>'
+      + (by ? '<div class="gby">by ' + by + '</div>' : '')
+      + (caption ? '<div class="gcaption">' + esc(caption) + '</div>' : '')
+      + (open.visibility ? '<span class="gbadge">' + esc(open.visibility) + '</span>' : '');
+    card.appendChild(thumb); card.appendChild(body);
+    card.onclick = () => { $('gallerydlg').close(); showView(open.id); };
+    grid.appendChild(card);
+  }
+}
+// ---- personal gallery: save/restore the full current view state via /api/views ----
+function captureState() {
+  const ds = P.ds, sel = [];
+  if (P.selCount < ds.n) for (let i = 0; i < ds.n; i++) if (P.mask[i]) sel.push(ds.id(i));
+  return {
+    type: 'saved', base: currentView ? currentView.id : null, ts: Date.now(),
+    pair: { x: P.pair.x, y: P.pair.y }, view: P.view ? P.view.slice() : null, zoomed: !!P.zoomed,
+    colourBy: ds.meta[P.colourBy] ? ds.meta[P.colourBy].name : null,
+    fit: P.fit, fitOrigin: !!P.fitOrigin, fitFiltered: !!P.fitFiltered,
+    cluster: P.cluster, clusterFiltered: !!P.clusterFiltered, dragMode: P.dragMode, selection: sel.length ? sel : null,
+    catColor: Object.keys(P.catColor || {}).length ? { ...P.catColor } : null
+  };
+}
+async function saveView(name) {
+  const slug = (name || '').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || ('view-' + Date.now());
+  const state = captureState(); state.name = (name || '').trim() || slug; state.id = slug;
+  try { const r = await fetch('api/views/' + slug, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }); return r.ok; }
+  catch (_) { return false; }
+}
+function applyState(s) {
+  if (!P.ds) return; const ds = P.ds;
+  if (s.pair && ds.axes[s.pair.x] && ds.axes[s.pair.y]) P.pair = { x: s.pair.x, y: s.pair.y };
+  P.view = (Array.isArray(s.view) && s.view.length === 4) ? s.view.slice() : fullView(P.pair);
+  P.pinned = -1; P.highlight = -1; P.hovered = -1; rebuildIndex();
+  if (typeof s.colourBy === 'string') { const ci = ds.meta.findIndex(m => m.name === s.colourBy); if (ci >= 0) P.colourBy = ci; }
+  P.catColor = s.catColor && typeof s.catColor === 'object' ? { ...s.catColor } : {};
+  rebuildColours();
+  P.fit = s.fit || 'off'; P.fitOrigin = !!s.fitOrigin; P.fitFiltered = !!s.fitFiltered; P.fitKey = '';
+  P.cluster = s.cluster == null ? P.cluster : s.cluster; P.clusterFiltered = !!s.clusterFiltered; P.clusterKey = '';
+  if (s.dragMode) setDragMode(s.dragMode);
+  if (Array.isArray(s.selection) && s.selection.length) {
+    const idx = new Map(); for (let i = 0; i < ds.n; i++) idx.set(ds.id(i), i);
+    const next = new Uint8Array(ds.n); let any = false;
+    for (const id of s.selection) { const i = idx.get(id); if (i !== undefined) { next[i] = 1; any = true; } }
+    any ? setMask(i => next[i]) : setMask(null);
+  } else setMask(null);
+  P.zoomed = !!s.zoomed; document.body.classList.toggle('zoomed', P.zoomed);
+  { const ic = document.querySelector('#zoombtn i'); if (ic) ic.className = P.zoomed ? 'fa fa-compress' : 'fa fa-expand'; }
+  computeLayout(); buildViewSwitch(); buildFitSwitch(); buildClusterSwitch(); buildCellImages(); render(); drawOverlay(); drawLegend();
+  if (P.cluster !== 'off') scheduleCluster();
+  $('search_results').textContent = P.selCount < ds.n ? P.selCount + ' selected' : '';
+}
+async function loadSavedView(s) {
+  if (s.base && (!currentView || currentView.id !== s.base)) await showView(s.base);
+  applyState(s);
+}
+async function buildSavedGallery() {
+  const grid = $('savedgrid'), head = $('savedhead'); grid.innerHTML = '';
+  let files = [];
+  try { const r = await fetch('api/views'); const j = await r.json(); files = (j && j.files) || []; } catch (_) {}
+  const states = [];
+  for (const f of files) { try { const s = await (await fetch('api/views/' + f)).json(); if (s && s.type === 'saved') { s._file = f; states.push(s); } } catch (_) {} }
+  if (!states.length) { head.style.display = 'none'; return; }
+  head.style.display = '';
+  states.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  for (const s of states) {
+    const baseView = SITE.views.find(v => v.id === s.base);
+    const card = document.createElement('button'); card.type = 'button'; card.className = 'gcard';
+    const thumb = document.createElement('div'); thumb.className = 'gthumb';
+    if (baseView) makeThumb(baseView).then(u => { if (u) thumb.style.backgroundImage = 'url(' + u + ')'; });
+    const body = document.createElement('div'); body.className = 'gbody';
+    const pr = s.pair ? `PC${s.pair.x + 1}×PC${s.pair.y + 1}` : '';
+    const bits = [pr, s.selection ? s.selection.length + ' selected' : null, s.zoomed ? 'zoomed' : null, s.fit && s.fit !== 'off' ? s.fit : null].filter(Boolean);
+    body.innerHTML = '<div class="gtitle">' + esc(s.name || s.id) + '</div>'
+      + '<div class="gby">' + esc(baseView ? (baseView.label || baseView.title) : (s.base || '')) + '</div>'
+      + '<div class="gcaption">' + esc(bits.join(' · ')) + '</div><span class="gbadge">SAVED</span>';
+    card.appendChild(thumb); card.appendChild(body);
+    card.onclick = async () => { $('gallerydlg').close(); await loadSavedView(s); };
+    grid.appendChild(card);
+  }
+}
+function openGallery() { buildGallery(); buildSavedGallery(); $('gallerydlg').showModal(); }
+
 const devMode = () => location.hash === '#dev';
 function applyMode() { document.body.classList.toggle('devmode', devMode()); }
-$('credit').innerHTML = SITE.credit;
-buildViewSwitch();
-applyMode();
+
+$('credit').innerHTML = '';   // no hard-coded dataset credit under the plot — each datascape's "by" is in the byline
+$('aboutcredit').innerHTML = SITE.credit;
+$('aboutlink').addEventListener('click', e => { e.preventDefault(); $('aboutdlg').showModal(); });
+$('aboutclose').onclick = () => $('aboutdlg').close();
+$('gallerylink').addEventListener('click', e => { e.preventDefault(); openGallery(); });
+$('galleryclose').onclick = () => $('gallerydlg').close();
+// Save the current datascape settings (selection, zoom, colour, fit…) to the personal gallery.
+$('savelink').addEventListener('click', async e => {
+  e.preventDefault(); if (!P.ds) return;
+  const def = (currentView ? (currentView.label || currentView.id) : 'view') + ` · PC${P.pair.x + 1}×PC${P.pair.y + 1}`;
+  const name = prompt('Name this saved view:', def); if (name === null) return;
+  const ok = await saveView(name);
+  const el = $('sharemsg'); el.textContent = ok ? 'Saved to your gallery' : 'Save failed'; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2600);
+});
+// Paint a new datascape (upload a CSV/TSV), as in the original Pcaso.
+$('paintlink').addEventListener('click', e => { e.preventDefault(); $('paintdlg').showModal(); });
+$('paintclose').onclick = () => $('paintdlg').close();
+$('paintchoose').onclick = () => { $('paintdlg').close(); $('csv').click(); };
+// Share the current datascape (copies its link).
+$('sharelink').addEventListener('click', async e => {
+  e.preventDefault();
+  const url = location.origin + location.pathname + (currentView ? '#' + currentView.id : location.hash);
+  let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (_) {}
+  const el = $('sharemsg'); el.textContent = ok ? 'Link copied' : url; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2600);
+});
+// Any external (http/https) hotlink opens in a new tab, never navigating away from the datascape.
+document.addEventListener('click', e => {
+  const a = e.target.closest ? e.target.closest('a[href]') : null;
+  if (!a) return;
+  const href = a.getAttribute('href') || '';
+  if (/^https?:\/\//i.test(href)) { e.preventDefault(); window.open(href, '_blank', 'noopener'); }
+});
+
 const hashView = () => SITE.views.find(v => '#' + v.id === location.hash);
 window.addEventListener('hashchange', () => {
   applyMode();
@@ -898,8 +2835,46 @@ window.addEventListener('hashchange', () => {
   else if (hashView()) showView(hashView().id);
   else if (!currentView) showView(SITE.views[0].id);
 });
-try { gl = new GLPoints(glC); devMode() ? regenerate() : showView((hashView() || SITE.views[0]).id); }
-catch (err) { $('loading').textContent = 'This viewer needs WebGL: ' + err.message; }
+
+// Prefer the server manifest (Flask) so the Gallery/switcher reflect the datascapes
+// folder; fall back to the built-in SITE.views for the static GitHub Pages demo.
+async function loadManifest() {
+  try {
+    const res = await fetch('api/datascapes', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (!j || !Array.isArray(j.datascapes) || !j.datascapes.length) return null;
+    return j.datascapes.filter(d => d.available !== false);
+  } catch (e) { return null; }
+}
+function viewsFromManifest(items) {
+  return items.map(it => ({
+    id: it.id, label: it.label || it.title || it.id, title: it.title || it.label || it.id,
+    by: it.by, caption: it.caption, visibility: it.visibility, group: it.group,
+    groupTitle: it.groupTitle, groupCaption: it.groupCaption,
+    axisPrefix: it.axisPrefix, unit: it.unit, eigenvalues: it.eigenvalues, axisMatch: it.axisMatch, hidden: it.hidden, dataUrl: it.dataUrl, thumbnail: it.thumbnail
+  }));
+}
+// Reserve the plot square up front so the page doesn't reflow when data arrives.
+function reserveSquare() {
+  const availW = Math.max(420, window.innerWidth - 300), availH = Math.max(380, window.innerHeight - 62);
+  const side = Math.min(availW, availH, 1100);
+  const plot = $('plot'); plot.style.width = side + 'px'; plot.style.height = side + 'px';
+}
+async function boot() {
+  try { gl = new GLPoints(glC); }
+  catch (err) { $('loading').textContent = 'This viewer needs WebGL: ' + err.message; return; }
+  reserveSquare();
+  if (!devMode()) {
+    const items = await loadManifest();
+    if (items && items.length) { SITE.views = viewsFromManifest(items); SITE.unit = items[0].unit || SITE.unit; }
+  }
+  buildViewSwitch(); buildFitSwitch(); buildClusterSwitch(); applyMode();
+  const fallback = SITE.views.find(v => v.id === 'cpg-topo-chr1') || SITE.views.find(v => v.id === 'cpg-topo-chr21') || SITE.views.find(v => v.id === 'cpg-cons-hap-chr21') || SITE.views.find(v => v.id === 'hpan-meth-taxon-chr21') || SITE.views.find(v => v.id === 'hpan-meth-chr21') || SITE.views[0];
+  devMode() ? regenerate() : showView((hashView() || fallback).id);
+  if (location.hash === '#gallery') openGallery();
+}
+boot();
 </script>
 </body>
 </html>

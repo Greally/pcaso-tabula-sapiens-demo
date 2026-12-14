@@ -1,0 +1,51 @@
+Pcaso 0.1.3  —  interactive datascape viewer
+============================================
+
+Pcaso runs locally in your web browser. It needs only Python 3 — nothing to
+install, no accounts, works offline. Your data never leaves your computer.
+
+
+------------------------------------------------------------------
+TO START
+------------------------------------------------------------------
+
+  macOS      Double-click   Pcaso.command
+             First time only: if macOS says it is from an unidentified
+             developer, right-click Pcaso.command  ->  Open  ->  Open.
+
+  Windows    Double-click   Pcaso.bat
+             If Python is not installed, get it from python.org and tick
+             "Add Python to PATH" during setup, then try again.
+
+A small terminal window opens and your browser loads Pcaso automatically.
+
+  * Keep the terminal window open while you use Pcaso.
+  * To stop Pcaso: close that window (or press Ctrl+C in it).
+  * If the browser does not open by itself, go to:  http://127.0.0.1:3001/
+
+
+------------------------------------------------------------------
+USING IT  (quick tips)
+------------------------------------------------------------------
+
+  Gallery    Pick a datascape.  Switch chromosome / view in the bar
+             beneath the plot.
+  Color by   Click a field in the right-hand panel.
+  Select     Drag a box on the big panel.  Scroll to zoom, Shift-drag to
+             pan, double-click to reset.
+  Cluster    "auto" finds a sensible number of clusters; it runs in the
+             background so the plot stays responsive.
+  Download   The down-arrow button saves the current datascape's table.
+  Snapshot   The camera button saves a PNG of the current view.
+
+
+------------------------------------------------------------------
+NOTES
+------------------------------------------------------------------
+
+  * Everything works offline. The one exception is the Lato text font,
+    which loads from Google Fonts when you are online; offline it simply
+    falls back to your system font (icons and all features still work).
+  * Nothing is installed on your machine and nothing is sent anywhere.
+
+Questions?  Nathan Pearson.
